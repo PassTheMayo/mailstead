@@ -710,6 +710,23 @@ func (s *Store) Stats(mailboxID string) (map[string]FolderStats, error) {
 	return result, nil
 }
 
+// UnreadInboxes returns how many unread messages are in the INBOX of every mailbox
+func (s *Store) UnreadInboxes() (int64, error) {
+	folders, err := s.db.FindManyFolders(bson.M{"name": "INBOX"})
+
+	if err != nil {
+		return 0, err
+	}
+
+	folderIDs := make([]string, len(folders))
+
+	for i, folder := range folders {
+		folderIDs[i] = folder.ID
+	}
+
+	return s.db.Count(database.CollectionMessages, bson.M{"folderID": bson.M{"$in": folderIDs}, "flags": bson.M{"$ne": string(imap.FlagSeen)}})
+}
+
 // releaseData deletes message data that no message or queued email uses anymore
 func (s *Store) releaseData(ids []bson.ObjectID) error {
 	for _, id := range ids {
