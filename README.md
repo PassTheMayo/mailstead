@@ -40,7 +40,7 @@ Nothing else may be listening on the mail ports. Debian ships Exim and some dist
 On the server, run:
 
 ```sh
-curl -fsSL https://github.com/OWNER/mailstead/releases/latest/download/install.sh | sudo sh
+curl -fsSL https://github.com/PassTheMayo/mailstead/releases/latest/download/install.sh | sudo sh
 ```
 
 The script downloads the right build for your server, creates a `mailstead` system user, installs a systemd service that starts Mailstead at boot, and prints the address to open and the **setup code** to enter. It is safe to run again: on a server that already has Mailstead it upgrades the program and restarts it.
@@ -55,7 +55,7 @@ Open the address it prints (`http://<your server's IP>/`) and follow the setup w
 
 ### By hand
 
-Download the binary for your platform from the releases page, or [build it](#building) yourself, then run it as root (it needs the ports below 1024 and writes to `/etc/mailstead`):
+Download the binary for your platform from the [releases page](https://github.com/PassTheMayo/mailstead/releases), or [build it](#building) yourself, then run it as root (it needs the ports below 1024 and writes to `/etc/mailstead`):
 
 ```sh
 sudo ./mailstead
@@ -263,4 +263,4 @@ cd website && npm run lint && npm run knip && npm run build
 cd server && go vet ./... && go test ./...
 ```
 
-Pushing a tag such as `v1.0.0` runs the release workflow, which publishes the binaries and the install script, with this repository filled in, as a GitHub release.
+Pushing a tag such as `v1.0.0` runs the release workflow, which publishes the binaries and the install script as a GitHub release.

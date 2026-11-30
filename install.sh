@@ -1,15 +1,15 @@
 #!/bin/sh
 # Installs or upgrades Mailstead on a Linux server with systemd.
 #
-#   curl -fsSL https://github.com/OWNER/mailstead/releases/latest/download/install.sh | sudo sh
+#   curl -fsSL https://github.com/PassTheMayo/mailstead/releases/latest/download/install.sh | sudo sh
 #
 # Options (as environment variables):
 #   MAILSTEAD_VERSION     the release to install, such as v1.2.0 (default: the latest)
 #   MAILSTEAD_BINARY      install this binary instead of downloading one, for builds from source
-#   MAILSTEAD_REPOSITORY  the GitHub repository to download from (set automatically in released copies)
+#   MAILSTEAD_REPOSITORY  the GitHub repository to download from (default: PassTheMayo/mailstead)
 set -eu
 
-REPOSITORY="${MAILSTEAD_REPOSITORY:-__REPOSITORY__}"
+REPOSITORY="${MAILSTEAD_REPOSITORY:-PassTheMayo/mailstead}"
 VERSION="${MAILSTEAD_VERSION:-latest}"
 BINARY_PATH=/usr/local/bin/mailstead
 DATA_DIR=/etc/mailstead
@@ -37,11 +37,6 @@ if [ -n "${MAILSTEAD_BINARY:-}" ]; then
     info "Installing $MAILSTEAD_BINARY"
     install -m 0755 "$MAILSTEAD_BINARY" "$BINARY_PATH.new"
 else
-    # Released copies have the repository filled in; this copy from the source tree needs it given
-    if [ "$REPOSITORY" = "__REPO""SITORY__" ]; then
-        fail "Set MAILSTEAD_REPOSITORY to the GitHub repository to download from, such as owner/mailstead."
-    fi
-
     if [ "$VERSION" = "latest" ]; then
         URL="https://github.com/$REPOSITORY/releases/latest/download/mailstead-linux-$ARCH"
     else
