@@ -275,6 +275,21 @@ func handlePatchMailbox(w http.ResponseWriter, r *http.Request, user *database.U
 		return
 	}
 
+	// The mailbox's email not yet delivered, including failed email that may be tried again, leaves from its new zone
+	// too. Queued email is matched by its sender, which is the mailbox's address for everything the mailbox sends.
+	if body.ZoneID != nil {
+		filter := bson.M{
+			"from":   mailbox.Address,
+			"status": bson.M{"$in": bson.A{database.QueueStatusQueued, database.QueueStatusSending, database.QueueStatusFailed}},
+		}
+
+		if err = db.UpdateMany(database.CollectionQueue, filter, bson.M{"$set": bson.M{"zoneID": mailbox.ZoneID}}); err != nil {
+			writeInternalServerError(w, err)
+
+			return
+		}
+	}
+
 	if body.Name != nil {
 		mailbox.Name = strings.TrimSpace(*body.Name)
 	}
