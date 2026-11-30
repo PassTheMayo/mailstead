@@ -113,7 +113,7 @@ export default function AliasesList() {
                                                                     <EllipsisIcon />
                                                                 </Button>
                                                             </DropdownMenuTrigger>
-                                                            <DropdownMenuContent align="end">
+                                                            <DropdownMenuContent align="end" className="w-auto">
                                                                 <DropdownMenuItem onClick={() => setEditing(alias)}>
                                                                     <PencilIcon />
                                                                     Edit Alias

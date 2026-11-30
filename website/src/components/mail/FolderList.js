@@ -86,7 +86,7 @@ export default function FolderList({ folders, onSelect = null }) {
                                                 <EllipsisIcon />
                                             </Button>
                                         </DropdownMenuTrigger>
-                                        <DropdownMenuContent align="start">
+                                        <DropdownMenuContent align="start" className="w-auto">
                                             <DropdownMenuItem onClick={() => setRenaming(folder)}>
                                                 <PencilIcon />
                                                 Rename

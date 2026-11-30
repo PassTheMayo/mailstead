@@ -156,7 +156,7 @@ export default function ZonesList() {
                                                                         <EllipsisIcon />
                                                                     </Button>
                                                                 </DropdownMenuTrigger>
-                                                                <DropdownMenuContent align="end">
+                                                                <DropdownMenuContent align="end" className="w-auto">
                                                                     <DropdownMenuItem onClick={() => setEditing(zone)}>
                                                                         <PencilIcon />
                                                                         Edit Zone

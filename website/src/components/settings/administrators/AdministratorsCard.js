@@ -88,7 +88,7 @@ export default function AdministratorsCard() {
                                                             <EllipsisIcon />
                                                         </Button>
                                                     </DropdownMenuTrigger>
-                                                    <DropdownMenuContent align="end">
+                                                    <DropdownMenuContent align="end" className="w-auto">
                                                         <DropdownMenuItem onClick={() => setEditing(user)}>
                                                             <PencilIcon />
                                                             Edit Name

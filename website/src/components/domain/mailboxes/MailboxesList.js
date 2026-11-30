@@ -133,7 +133,7 @@ export default function MailboxesList() {
                                                                     <EllipsisIcon />
                                                                 </Button>
                                                             </DropdownMenuTrigger>
-                                                            <DropdownMenuContent align="end">
+                                                            <DropdownMenuContent align="end" className="w-auto">
                                                                 <DropdownMenuItem asChild>
                                                                     <Link href={`/mail?mailbox=${mailbox.id}`}>
                                                                         <MailIcon />

@@ -121,7 +121,7 @@ export default function MessageView({ folders, onCompose }) {
                             <EllipsisVerticalIcon />
                         </Button>
                     </DropdownMenuTrigger>
-                    <DropdownMenuContent align="end" className="w-52">
+                    <DropdownMenuContent align="end" className="w-auto min-w-52 max-w-(--radix-dropdown-menu-content-available-width)">
                         <DropdownMenuItem onClick={() => update.mutate({ seen: false }, { onSuccess: () => navigate({ message: null }, { replace: true }) })}>
                             <MailOpenIcon />
                             Mark as unread

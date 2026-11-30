@@ -102,7 +102,7 @@ export default function APIKeysList() {
                                                                 <EllipsisIcon />
                                                             </Button>
                                                         </DropdownMenuTrigger>
-                                                        <DropdownMenuContent align="end">
+                                                        <DropdownMenuContent align="end" className="w-auto">
                                                             <DropdownMenuItem onClick={() => setEditing(key)}>
                                                                 <PencilIcon />
                                                                 Edit or Limit Addresses

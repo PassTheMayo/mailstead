@@ -141,7 +141,7 @@ export default function QueueList() {
                                                                                     <EllipsisIcon />
                                                                                 </Button>
                                                                             </DropdownMenuTrigger>
-                                                                            <DropdownMenuContent align="end">
+                                                                            <DropdownMenuContent align="end" className="w-auto">
                                                                                 <DropdownMenuItem onClick={() => retry(item)}>
                                                                                     <RotateCwIcon />
                                                                                     Try Again Now
