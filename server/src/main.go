@@ -166,6 +166,10 @@ func start() error {
 		return fmt.Errorf("could not connect to MongoDB: %w", err)
 	}
 
+	if err := db.Migrate(version); err != nil {
+		return fmt.Errorf("could not migrate the database: %w", err)
+	}
+
 	return startServer()
 }
 

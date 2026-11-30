@@ -296,6 +296,13 @@ func handlePostSetupComplete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// Before anything is stored, so a new database is recognized as one; an existing database is brought up to date
+	if err = db.Migrate(version); err != nil {
+		writeError(w, http.StatusBadRequest, "Could not migrate the database: "+err.Error())
+
+		return
+	}
+
 	existing, err := db.FindOneUser(bson.M{"username": username})
 
 	if err != nil {

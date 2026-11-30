@@ -16,6 +16,7 @@ const (
 	CollectionMailboxes   = "mailboxes"
 	CollectionMessages    = "messages"
 	CollectionQueue       = "queue"
+	CollectionSchema      = "schema"
 	CollectionSessions    = "sessions"
 	CollectionStats       = "stats"
 	CollectionUsers       = "users"
@@ -261,4 +262,13 @@ type APIKeyDocument struct {
 	Prefix     string     `bson:"prefix" json:"prefix"`
 	CreatedAt  time.Time  `bson:"createdAt" json:"created_at"`
 	LastUsedAt *time.Time `bson:"lastUsedAt" json:"last_used_at"`
+}
+
+// SchemaDocument is the only document of the schema collection: the version of the database's layout, which is how
+// many of Migrations it has had, and the version of Mailstead that last changed it
+type SchemaDocument struct {
+	ID         string    `bson:"_id"`
+	Version    int       `bson:"version"`
+	AppVersion string    `bson:"appVersion"`
+	UpdatedAt  time.Time `bson:"updatedAt"`
 }

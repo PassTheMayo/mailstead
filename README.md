@@ -230,7 +230,9 @@ Environment variables override the file without changing it: `MAILSTEAD_HOSTNAME
 
 ## Upgrading and backups
 
-Run the install script again to upgrade; it replaces the binary and restarts the service. Your configuration and email are untouched.
+Run the install script again to upgrade; it replaces the binary and restarts the service. Your configuration and email are kept. When a new version stores data differently, it updates the database the first time it starts, before the mail services start, and logs each step (`journalctl -u mailstead`).
+
+Back up before upgrading, as below. Once a version has updated the database, older versions refuse to start on it rather than misread data in a layout they don't know. To go back, restore the backup taken before the upgrade, or install the newer version again.
 
 Back up two things: the database, with `mongodump --db mailstead`, and the data directory, `/etc/mailstead`, which holds the DKIM keys your DNS records publish and the SRS key bounces of forwarded email are checked with. To move to a new server, restore both, install Mailstead, and update the A records and reverse DNS to the new address.
 
@@ -286,3 +288,7 @@ cd server && go vet ./... && go test ./...
 ```
 
 Pushing a tag such as `v1.0.0` runs the release workflow, which publishes the binaries and the install script as a GitHub release.
+
+### Changing stored data
+
+Fields that are new, and whose empty value keeps the old behavior, need nothing more: documents saved by older versions simply don't have them. To rename a field, change its type or meaning, or change an index's options, add a migration to [`server/src/database/migrations.go`](server/src/database/migrations.go), which explains how to write one. Mailstead runs the migrations a database hasn't had yet when it starts, and records its schema version in the `schema` collection.
