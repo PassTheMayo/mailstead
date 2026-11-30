@@ -11,6 +11,7 @@ require (
 	github.com/emersion/go-smtp v0.26.0
 	go.mongodb.org/mongo-driver/v2 v2.10.1
 	golang.org/x/crypto v0.59.0
+	golang.org/x/mod v0.42.0
 	golang.org/x/net v0.63.0
 	gopkg.in/yaml.v3 v3.0.1
 )

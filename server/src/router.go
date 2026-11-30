@@ -69,6 +69,9 @@ func router() http.Handler {
 	mux.HandleFunc("POST /api/settings/checks", withAdmin(handlePostSettingsChecks))
 	mux.HandleFunc("POST /api/settings/certificate", withAdmin(handlePostSettingsCertificate))
 
+	mux.HandleFunc("GET /api/updates", withAdmin(handleGetUpdates))
+	mux.HandleFunc("POST /api/updates/upgrade", withAdmin(handlePostUpgrade))
+
 	mux.HandleFunc("GET /api/users", withAdmin(handleGetUsers))
 	mux.HandleFunc("POST /api/users", withAdmin(handlePostUsers))
 	mux.HandleFunc("PATCH /api/users/{id}", withAdmin(handlePatchUser))

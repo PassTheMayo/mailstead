@@ -14,6 +14,8 @@ VERSION="${MAILSTEAD_VERSION:-latest}"
 BINARY_PATH=/usr/local/bin/mailstead
 DATA_DIR=/etc/mailstead
 SERVICE_FILE=/etc/systemd/system/mailstead.service
+UPGRADE_SERVICE_FILE=/etc/systemd/system/mailstead-upgrade.service
+UPGRADE_PATH_FILE=/etc/systemd/system/mailstead-upgrade.path
 
 info() { printf '\033[1;34m==>\033[0m %s\n' "$1"; }
 warn() { printf '\033[1;33mWarning:\033[0m %s\n' "$1"; }
@@ -95,7 +97,37 @@ ReadWritePaths=/etc/mailstead
 WantedBy=multi-user.target
 EOF
 
+# Upgrades from the web interface: the service can't replace its own binary, so it writes a request file, which starts
+# this root service to install the latest release. Nothing in the request is used, so the service can't choose what
+# gets installed.
+info "Writing $UPGRADE_SERVICE_FILE and $UPGRADE_PATH_FILE"
+cat > "$UPGRADE_SERVICE_FILE" <<'EOF'
+[Unit]
+Description=Mailstead upgrade, started from the web interface
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/mailstead -upgrade -dir /etc/mailstead
+TimeoutStartSec=20min
+PrivateTmp=true
+EOF
+
+cat > "$UPGRADE_PATH_FILE" <<'EOF'
+[Unit]
+Description=Watches for upgrades requested from the Mailstead web interface
+
+[Path]
+PathExists=/etc/mailstead/upgrade-request
+Unit=mailstead-upgrade.service
+
+[Install]
+WantedBy=multi-user.target
+EOF
+
 systemctl daemon-reload
+systemctl enable --now mailstead-upgrade.path >/dev/null 2>&1
 
 if [ "$UPGRADE" = true ] && systemctl is-active --quiet mailstead; then
     info "Restarting Mailstead"

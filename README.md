@@ -45,7 +45,7 @@ On the server, run:
 curl -fsSL https://github.com/PassTheMayo/mailstead/releases/latest/download/install.sh | sudo sh
 ```
 
-The script downloads the right build for your server, creates a `mailstead` system user, installs a systemd service that starts Mailstead at boot, and prints the address to open and the **setup code** to enter. It is safe to run again: on a server that already has Mailstead it upgrades the program and restarts it.
+The script downloads the right build for your server, creates a `mailstead` system user, installs a systemd service that starts Mailstead at boot, sets up [upgrades from the dashboard](#upgrading-and-backups), and prints the address to open and the **setup code** to enter. It is safe to run again: on a server that already has Mailstead it upgrades the program and restarts it.
 
 Open the address it prints (`http://<your server's IP>/`) and follow the setup wizard:
 
@@ -196,6 +196,7 @@ Everything Mailstead keeps outside the database is in its data directory, `/etc/
 | `certs/` | TLS certificates from Let's Encrypt, its account key, and the self-signed certificate used until a real one is issued |
 | `srs.key` | The secret that the SRS addresses of forwarded email are signed with, created at the first start |
 | `setup-code` | The setup code, until the setup wizard is finished |
+| `upgrade-request`, `upgrade-status` | An upgrade asked for from the dashboard, and how it is going, while it runs or after it failed |
 
 `config.yml` looks like this, with every key and its default:
 
@@ -222,6 +223,7 @@ acme:
     email: ""                 # optional; Let's Encrypt may send certificate notices here
     directory_url: https://acme-v02.api.letsencrypt.org/directory
 dkim_selector: mailstead      # the selector of new domains' DKIM keys
+check_for_updates: true       # look for new releases on GitHub at start and every 12 hours
 ```
 
 The hostname, addresses and certificate email can be changed on the Settings page. Restart Mailstead after editing the file by hand (`sudo systemctl restart mailstead`).
@@ -230,7 +232,9 @@ Environment variables override the file without changing it: `MAILSTEAD_HOSTNAME
 
 ## Upgrading and backups
 
-Run the install script again to upgrade; it replaces the binary and restarts the service. Your configuration and email are kept. When a new version stores data differently, it updates the database the first time it starts, before the mail services start, and logs each step (`journalctl -u mailstead`).
+Mailstead looks for a new release on GitHub when it starts and every 12 hours after. When there is one, it says so in its log, and the dashboard sidebar shows it with a link to what's new. On a server set up with the install script, the sidebar's **Upgrade** button installs it: the service, which runs unprivileged, asks systemd to start `mailstead-upgrade.service` as root, which downloads the release, checks it against the SHA-256 checksums GitHub lists for its files, and installs it with the release's own install script, restarting Mailstead. The page reloads once the new version is running. The upgrade logs to `journalctl -u mailstead-upgrade`. To turn the checks off, set `check_for_updates: false` in `config.yml`.
+
+You can also run the install script again to upgrade; it replaces the binary and restarts the service. Either way, your configuration and email are kept. When a new version stores data differently, it updates the database the first time it starts, before the mail services start, and logs each step (`journalctl -u mailstead`).
 
 Back up before upgrading, as below. Once a version has updated the database, older versions refuse to start on it rather than misread data in a layout they don't know. To go back, restore the backup taken before the upgrade, or install the newer version again.
 
@@ -278,7 +282,7 @@ Open http://localhost:3000 and complete the setup wizard with the setup code fro
 
 ### Building
 
-`make build` at the repository root builds the website, copies it into the server and builds `bin/mailstead` for your platform. `make release VERSION=v1.0.0` builds it for Linux, macOS and Windows on amd64 and arm64 (Windows on amd64 only).
+`make build` at the repository root builds the website, copies it into the server and builds `bin/mailstead` for your platform. `make release VERSION=v1.0.0` builds it for Linux, macOS and Windows on amd64 and arm64 (Windows on amd64 only). The builds look for new releases in `PassTheMayo/mailstead`; a fork sets its own with `REPOSITORY=owner/name`, which the release workflow does for you.
 
 Before sending changes, run the same checks as CI:
 

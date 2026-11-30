@@ -20,6 +20,9 @@ type Config struct {
 	MaxMessageSize int64    `yaml:"max_message_size"`
 	ACME           ACME     `yaml:"acme"`
 	DKIMSelector   string   `yaml:"dkim_selector"`
+
+	// CheckForUpdates has Mailstead look for a new release on GitHub when it starts and every 12 hours after
+	CheckForUpdates bool `yaml:"check_for_updates"`
 }
 
 type Database struct {
@@ -68,7 +71,8 @@ func New() *Config {
 		ACME: ACME{
 			DirectoryURL: "https://acme-v02.api.letsencrypt.org/directory",
 		},
-		DKIMSelector: "mailstead",
+		DKIMSelector:    "mailstead",
+		CheckForUpdates: true,
 	}
 }
 

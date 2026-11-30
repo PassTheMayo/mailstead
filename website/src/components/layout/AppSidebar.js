@@ -7,6 +7,7 @@ import { usePathname, useSearchParams } from 'next/navigation';
 import { Suspense, useState } from 'react';
 import Logo from '@/components/Logo';
 import NavigationIndicator from '@/components/NavigationIndicator';
+import UpdateNotice from '@/components/layout/UpdateNotice';
 import UserMenu from '@/components/layout/UserMenu';
 import { Sidebar, SidebarContent, SidebarFooter, SidebarGroup, SidebarGroupContent, SidebarGroupLabel, SidebarHeader, SidebarMenu, SidebarMenuBadge, SidebarMenuButton, SidebarMenuItem, SidebarMenuSub, SidebarMenuSubButton, SidebarMenuSubItem, SidebarRail } from '@/components/shadcn/sidebar';
 import useNavigationIndicator from '@/hooks/useNavigationIndicator';
@@ -142,6 +143,7 @@ export default function AppSidebar() {
                 </SidebarGroup>
             </SidebarContent>
             <SidebarFooter>
+                <UpdateNotice />
                 <SidebarMenu>
                     <SidebarMenuItem>
                         <UserMenu name={userName(session.data?.user)} detail="Administrator" />
