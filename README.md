@@ -8,7 +8,7 @@ Mailstead is a complete mail server in a single program. You install one file, o
 - **Aliases and forwarding**: extra addresses such as `sales@example.com` whose email goes to one or more mailboxes, and email forwarded on to addresses on other servers, from an alias or from a mailbox.
 - **Webmail** in the dashboard: read, search, file, reply to and forward email, with attachments. Mailbox owners can sign in to webmail with their email address.
 - **Any email app** over IMAP or POP3 for reading and SMTP for sending, on the standard ports with TLS.
-- **A REST API** for sending email from your own apps, with text, HTML and attachments.
+- **A REST API and SMTP for apps**: API keys let your own apps send from any address of a domain, such as `alerts@` or `billing@`, without a mailbox for each.
 - **A mail log and queue** that show every email in and out, and why anything was rejected or deferred.
 
 ## Contents
@@ -18,6 +18,7 @@ Mailstead is a complete mail server in a single program. You install one file, o
 - [Setting up a domain](#setting-up-a-domain)
 - [Using email apps](#using-email-apps)
 - [Sending with the REST API](#sending-with-the-rest-api)
+- [Sending from apps over SMTP](#sending-from-apps-over-smtp)
 - [How email is handled](#how-email-is-handled)
 - [Configuration](#configuration)
 - [Upgrading and backups](#upgrading-and-backups)
@@ -158,6 +159,21 @@ A successful request answers `202 Accepted`:
 ```
 
 Email to mailboxes on the server is delivered straight away; email to other servers goes through the queue, where you can follow it on the **Queue** page. Errors answer with a 4xx status and a message saying what to fix, such as `{ "error": "from: this API key can only send from addresses at example.com" }`. A request may be up to the maximum message size (25 MB by default) once the attachments are encoded.
+
+## Sending from apps over SMTP
+
+Apps that send through an SMTP server, rather than an API, can sign in as the domain with an API key and send from any address of it, whether or not it has a mailbox:
+
+| Setting | Value |
+| --- | --- |
+| Server | `mail.example.com`, port 465 (SSL/TLS) or 587 (STARTTLS) |
+| Username | The domain's name, such as `example.com` |
+| Password | One of the domain's API keys |
+| From address | Any address at the domain, such as `alerts@example.com` or `billing@example.com` |
+
+The domain's **API keys** tab shows these settings. Both the envelope sender and the `From` header must be addresses of the key's domain. Wrong keys count towards the same sign-in limit as wrong passwords.
+
+To receive replies to those addresses without creating a mailbox for each, choose a catch-all mailbox under the domain's **Settings**: a single `support@example.com` mailbox then gets email to `alerts@`, `billing@` and every other address that has no mailbox or alias of its own.
 
 ## How email is handled
 

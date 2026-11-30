@@ -46,7 +46,7 @@ export default function APIKeysList() {
     return (
         <IconCard
             title="API keys"
-            description="Keys apps send email with through the REST API"
+            description="Keys apps send email with, through the REST API or SMTP"
             icon={KeyRoundIcon}
             actions={
                 <Button className="w-full md:w-auto" onClick={() => setCreating(true)}>

@@ -88,6 +88,11 @@ func apiKeyOf(r *http.Request) (*database.APIKeyDocument, error) {
 	return db.FindOneAPIKey(bson.M{"keyHash": hashToken(strings.TrimSpace(token))})
 }
 
+// markAPIKeyUsed records that an API key just sent an email, through the REST API or SMTP
+func markAPIKeyUsed(key *database.APIKeyDocument) {
+	db.UpdateOne(database.CollectionAPIKeys, bson.M{"_id": key.ID}, bson.M{"$set": bson.M{"lastUsedAt": time.Now()}})
+}
+
 // handlePostAPISend sends an email through the REST API, from any address of the API key's domain
 func handlePostAPISend(w http.ResponseWriter, r *http.Request) {
 	if !ready.Load() {
@@ -223,7 +228,7 @@ func handlePostAPISend(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	db.UpdateOne(database.CollectionAPIKeys, bson.M{"_id": key.ID}, bson.M{"$set": bson.M{"lastUsedAt": time.Now()}})
+	markAPIKeyUsed(key)
 
 	writeJSON(w, http.StatusAccepted, map[string]any{"message_id": messageID, "recipients": recipients})
 }

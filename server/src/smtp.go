@@ -327,13 +327,34 @@ func (s *inboundSession) Data(r io.Reader) error {
 	return nil
 }
 
-// submissionSession accepts email from signed-in mailboxes to send, on ports 587 and 465
+// submissionSession accepts email to send, on ports 587 and 465. It signs in as a mailbox (its address and password),
+// which sends from its own address, or as a domain (its name and one of its API keys), which sends from any address of
+// the domain, whether or not it has a mailbox. Domain is set once signed in either way.
 type submissionSession struct {
 	conn       *smtp.Conn
 	mailbox    *database.MailboxDocument
+	key        *database.APIKeyDocument
 	domain     *database.DomainDocument
 	from       string
 	recipients []string
+}
+
+// canSendFrom tells whether the signed-in mailbox or domain may send from an address
+func (s *submissionSession) canSendFrom(address string) bool {
+	if s.mailbox != nil {
+		return address == s.mailbox.Address
+	}
+
+	return strings.Contains(address, "@") && DomainOf(address) == s.domain.Name
+}
+
+// senders describes the addresses the session may send from, for error messages
+func (s *submissionSession) senders() string {
+	if s.mailbox != nil {
+		return s.mailbox.Address
+	}
+
+	return "an address at " + s.domain.Name
 }
 
 func newSubmissionSession(conn *smtp.Conn) (smtp.Session, error) {
@@ -350,6 +371,20 @@ func (s *submissionSession) AuthMechanisms() []string {
 
 func (s *submissionSession) Auth(mechanism string) (sasl.Server, error) {
 	authenticate := func(username, password string) error {
+		// A username without an @ is a domain's name, signing in with one of its API keys
+		if !strings.Contains(username, "@") {
+			domain, key, err := authenticateDomain(remoteIP(s.conn), username, password)
+
+			if err != nil {
+				return &smtp.SMTPError{Code: 535, EnhancedCode: smtp.EnhancedCode{5, 7, 8}, Message: "Invalid credentials"}
+			}
+
+			s.domain = domain
+			s.key = key
+
+			return nil
+		}
+
 		mailbox, err := authenticateMailbox(remoteIP(s.conn), username, password)
 
 		if err != nil {
@@ -394,21 +429,23 @@ func (s *submissionSession) Logout() error {
 }
 
 func (s *submissionSession) Mail(from string, opts *smtp.MailOptions) error {
-	if s.mailbox == nil {
+	if s.domain == nil {
 		return errAuthRequired
 	}
 
-	if !strings.EqualFold(from, s.mailbox.Address) {
-		return &smtp.SMTPError{Code: 553, EnhancedCode: smtp.EnhancedCode{5, 7, 1}, Message: "You can only send from " + s.mailbox.Address}
+	address, err := NormalizeAddress(from)
+
+	if err != nil || !s.canSendFrom(address) {
+		return &smtp.SMTPError{Code: 553, EnhancedCode: smtp.EnhancedCode{5, 7, 1}, Message: "You can only send from " + s.senders()}
 	}
 
-	s.from = s.mailbox.Address
+	s.from = address
 
 	return nil
 }
 
 func (s *submissionSession) Rcpt(to string, opts *smtp.RcptOptions) error {
-	if s.mailbox == nil {
+	if s.domain == nil {
 		return errAuthRequired
 	}
 
@@ -434,7 +471,7 @@ func (s *submissionSession) Rcpt(to string, opts *smtp.RcptOptions) error {
 }
 
 func (s *submissionSession) Data(r io.Reader) error {
-	if s.mailbox == nil {
+	if s.domain == nil {
 		return errAuthRequired
 	}
 
@@ -450,8 +487,8 @@ func (s *submissionSession) Data(r io.Reader) error {
 		return &smtp.SMTPError{Code: 554, EnhancedCode: smtp.EnhancedCode{5, 6, 0}, Message: "The message header is malformed"}
 	}
 
-	if from := fromAddress(header); from != s.mailbox.Address {
-		return &smtp.SMTPError{Code: 553, EnhancedCode: smtp.EnhancedCode{5, 7, 1}, Message: "The From address must be " + s.mailbox.Address}
+	if !s.canSendFrom(fromAddress(header)) {
+		return &smtp.SMTPError{Code: 553, EnhancedCode: smtp.EnhancedCode{5, 7, 1}, Message: "The From address must be " + s.senders()}
 	}
 
 	var prefix bytes.Buffer
@@ -478,9 +515,13 @@ func (s *submissionSession) Data(r io.Reader) error {
 	})
 
 	if err != nil {
-		slog.Error("Could not send a submitted email", slog.String("mailbox", s.mailbox.Address), slog.String("error", err.Error()))
+		slog.Error("Could not send a submitted email", slog.String("from", s.from), slog.String("error", err.Error()))
 
 		return errTemporary
+	}
+
+	if s.key != nil {
+		markAPIKeyUsed(s.key)
 	}
 
 	return nil

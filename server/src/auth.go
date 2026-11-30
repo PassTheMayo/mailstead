@@ -157,6 +157,36 @@ func authenticateMailbox(ip net.IP, address, password string) (*database.Mailbox
 	return mailbox, nil
 }
 
+// authenticateDomain checks a domain's name and one of its API keys, which apps sign in to SMTP with to send from any
+// address of the domain
+func authenticateDomain(ip net.IP, name, secret string) (*database.DomainDocument, *database.APIKeyDocument, error) {
+	if limiter.blocked(ip) {
+		return nil, nil, errTooManyAttempts
+	}
+
+	domain, err := db.FindOneDomain(bson.M{"name": strings.ToLower(strings.TrimSpace(name))})
+
+	if err != nil {
+		return nil, nil, err
+	}
+
+	var key *database.APIKeyDocument
+
+	if domain != nil {
+		if key, err = db.FindOneAPIKey(bson.M{"keyHash": hashToken(secret), "domainID": domain.ID}); err != nil {
+			return nil, nil, err
+		}
+	}
+
+	if key == nil {
+		limiter.fail(ip)
+
+		return nil, nil, errInvalidCredential
+	}
+
+	return domain, key, nil
+}
+
 // authenticateUser checks an administrator's username and password
 func authenticateUser(ip net.IP, username, password string) (*database.UserDocument, error) {
 	if limiter.blocked(ip) {

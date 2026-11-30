@@ -2,6 +2,7 @@ import { ErrorBoundary } from 'react-error-boundary';
 import ErrorCard from '@/components/ErrorCard';
 import APIKeysList from '@/components/domain/api-keys/APIKeysList';
 import APIUsageCard from '@/components/domain/api-keys/APIUsageCard';
+import SMTPUsageCard from '@/components/domain/api-keys/SMTPUsageCard';
 import DomainContent from '@/components/domain/shared/DomainContent';
 import DomainPageHeader from '@/components/domain/shared/DomainPageHeader';
 
@@ -21,6 +22,9 @@ export default function Page() {
                         </ErrorBoundary>
                         <ErrorBoundary FallbackComponent={ErrorCard}>
                             <APIUsageCard />
+                        </ErrorBoundary>
+                        <ErrorBoundary FallbackComponent={ErrorCard}>
+                            <SMTPUsageCard />
                         </ErrorBoundary>
                     </DomainContent>
                 </ErrorBoundary>

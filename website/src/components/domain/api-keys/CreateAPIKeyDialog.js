@@ -72,7 +72,7 @@ export default function CreateAPIKeyDialog({ open, onOpenChange }) {
                         : <form onSubmit={formik.handleSubmit} className="flex flex-col gap-5">
                             <DialogHeader>
                                 <DialogTitle>Create an API key</DialogTitle>
-                                <DialogDescription>Apps use API keys to send email from {domain.name} through the REST API.</DialogDescription>
+                                <DialogDescription>Apps use API keys to send email from any address at {domain.name}, through the REST API or SMTP.</DialogDescription>
                             </DialogHeader>
                             <FormInput formik={formik} name="name" label="Name" placeholder="Website contact form" autoComplete="off" autoFocus />
                             <DialogFooter>
