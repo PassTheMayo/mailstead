@@ -1,0 +1,200 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+
+@custom-variant dark (&:is(.dark *));
+
+:root {
+    --radius: 0.5rem;
+    --background: oklch(0.985 0 0);
+    --foreground: oklch(0.2 0 0);
+    --card: oklch(1 0 0);
+    --card-foreground: oklch(0.2 0 0);
+    --popover: oklch(1 0 0);
+    --popover-foreground: oklch(0.2 0 0);
+    --primary: oklch(0.54 0.13 255);
+    --primary-foreground: oklch(0.99 0 0);
+    --secondary: oklch(0.965 0 0);
+    --secondary-foreground: oklch(0.24 0 0);
+    --muted: oklch(0.965 0 0);
+    --muted-foreground: oklch(0.52 0 0);
+    --accent: oklch(0.955 0 0);
+    --accent-foreground: oklch(0.24 0 0);
+    --destructive: oklch(0.577 0.245 27.325);
+    --success: oklch(0.6 0.15 155);
+    --warning: oklch(0.72 0.16 70);
+    --border: oklch(0.915 0 0);
+    --input: oklch(0.9 0 0);
+    --ring: color-mix(in oklch, var(--primary) 55%, transparent);
+    --chart-1: oklch(0.55 0.13 255);
+    --chart-2: oklch(0.68 0.15 50);
+    --sidebar: oklch(0.97 0 0);
+    --sidebar-foreground: oklch(0.24 0 0);
+    --sidebar-primary: var(--primary);
+    --sidebar-primary-foreground: var(--primary-foreground);
+    --sidebar-accent: oklch(0.93 0 0);
+    --sidebar-accent-foreground: oklch(0.2 0 0);
+    --sidebar-border: oklch(0.91 0 0);
+    --sidebar-ring: var(--ring);
+    --card-shadow: 0 1px 2px oklch(0.2 0 0 / 7%), 0 4px 14px -3px oklch(0.2 0 0 / 8%);
+    --card-shadow-raised: 0 2px 4px oklch(0.2 0 0 / 8%), 0 10px 24px -6px oklch(0.2 0 0 / 14%);
+}
+
+.dark {
+    --background: oklch(0.165 0 0);
+    --foreground: oklch(0.96 0 0);
+    --card: oklch(0.2 0 0);
+    --card-foreground: oklch(0.96 0 0);
+    --popover: oklch(0.215 0 0);
+    --popover-foreground: oklch(0.96 0 0);
+    --primary: oklch(0.6 0.12 255);
+    --primary-foreground: oklch(0.99 0 0);
+    --secondary: oklch(0.26 0 0);
+    --secondary-foreground: oklch(0.96 0 0);
+    --muted: oklch(0.25 0 0);
+    --muted-foreground: oklch(0.7 0 0);
+    --accent: oklch(0.27 0 0);
+    --accent-foreground: oklch(0.96 0 0);
+    --destructive: oklch(0.704 0.191 22.216);
+    --success: oklch(0.7 0.15 155);
+    --warning: oklch(0.8 0.15 75);
+    --border: oklch(1 0 0 / 10%);
+    --input: oklch(1 0 0 / 15%);
+    --ring: color-mix(in oklch, var(--primary) 70%, transparent);
+    --chart-1: oklch(0.66 0.12 255);
+    --chart-2: oklch(0.68 0.14 50);
+    --sidebar: oklch(0.14 0 0);
+    --sidebar-foreground: oklch(0.93 0 0);
+    --sidebar-accent: oklch(0.22 0 0);
+    --sidebar-accent-foreground: oklch(0.97 0 0);
+    --sidebar-border: oklch(1 0 0 / 8%);
+    --card-shadow: inset 0 1px 0 oklch(1 0 0 / 5%), 0 1px 2px oklch(0 0 0 / 45%), 0 6px 18px -6px oklch(0 0 0 / 55%);
+    --card-shadow-raised: inset 0 1px 0 oklch(1 0 0 / 6%), 0 2px 4px oklch(0 0 0 / 50%), 0 12px 28px -8px oklch(0 0 0 / 65%);
+}
+
+@theme {
+    --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji';
+    --font-mono: var(--font-jetbrains-mono), ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+@theme inline {
+    --color-background: var(--background);
+    --color-foreground: var(--foreground);
+    --color-card: var(--card);
+    --color-card-foreground: var(--card-foreground);
+    --color-popover: var(--popover);
+    --color-popover-foreground: var(--popover-foreground);
+    --color-primary: var(--primary);
+    --color-primary-foreground: var(--primary-foreground);
+    --color-secondary: var(--secondary);
+    --color-secondary-foreground: var(--secondary-foreground);
+    --color-muted: var(--muted);
+    --color-muted-foreground: var(--muted-foreground);
+    --color-accent: var(--accent);
+    --color-accent-foreground: var(--accent-foreground);
+    --color-destructive: var(--destructive);
+    --color-success: var(--success);
+    --color-warning: var(--warning);
+    --color-border: var(--border);
+    --color-input: var(--input);
+    --color-ring: var(--ring);
+    --color-chart-1: var(--chart-1);
+    --color-chart-2: var(--chart-2);
+    --color-sidebar: var(--sidebar);
+    --color-sidebar-foreground: var(--sidebar-foreground);
+    --color-sidebar-primary: var(--sidebar-primary);
+    --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+    --color-sidebar-accent: var(--sidebar-accent);
+    --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+    --color-sidebar-border: var(--sidebar-border);
+    --color-sidebar-ring: var(--sidebar-ring);
+    --shadow-card: var(--card-shadow);
+    --shadow-card-raised: var(--card-shadow-raised);
+
+    /* Small but still rounded corners: 8px on buttons and inputs, 10px on cards */
+    --radius-sm: calc(var(--radius) - 2px);
+    --radius-md: calc(var(--radius) - 1px);
+    --radius-lg: var(--radius);
+    --radius-xl: calc(var(--radius) + 2px);
+    --radius-2xl: calc(var(--radius) + 4px);
+    --radius-3xl: calc(var(--radius) + 6px);
+    --radius-4xl: calc(var(--radius) + 8px);
+}
+
+@layer base {
+    * {
+        @apply border-border outline-ring/50;
+    }
+
+    html {
+        scrollbar-gutter: stable;
+        scrollbar-color: var(--border) transparent;
+    }
+
+    /* On larger screens the dashboard scrolls inside its inset panel, so the page itself never needs the gutter */
+    @media (width >= 48rem) {
+        html:has([data-slot="sidebar"][data-variant="inset"]) {
+            scrollbar-gutter: auto;
+        }
+    }
+
+    body {
+        @apply bg-background text-foreground antialiased;
+    }
+
+    ::selection {
+        background-color: color-mix(in oklch, var(--primary) 25%, transparent);
+    }
+
+    button:not(:disabled),
+    [role="button"]:not(:disabled) {
+        cursor: pointer;
+    }
+
+    /* Cards are raised off the page by a soft shadow, drawn along with their outline */
+    [data-slot="card"] {
+        @apply shadow-card;
+    }
+
+    /* Compact tables: small muted headings, roomier rows and more space at the edges */
+    [data-slot="table"] {
+
+        th {
+            @apply h-9! px-3! text-xs font-medium! text-muted-foreground!;
+        }
+
+        td {
+            @apply px-3! py-2.5!;
+        }
+
+        th:first-child,
+        td:first-child {
+            @apply pl-4!;
+        }
+
+        th:last-child,
+        td:last-child {
+            @apply pr-4!;
+        }
+    }
+}
+
+@layer components {
+    .container {
+        @apply mx-auto w-full max-w-6xl px-4 md:px-6;
+    }
+}
+
+@layer utilities {
+    /* A row that scrolls sideways with its scrollbar hidden, such as tabs on a narrow screen. Scrolling one axis makes
+       the other scrollable as well, so vertical overflow is hidden to stop touches dragging the row up and down. */
+    .scroll-row {
+        overflow-x: auto;
+        overflow-y: hidden;
+        scrollbar-width: none;
+
+        &::-webkit-scrollbar {
+            display: none;
+        }
+    }
+}

@@ -1,0 +1,82 @@
+name: Build
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+      - dev
+
+jobs:
+  build-website:
+    name: Website
+    runs-on: ubuntu-latest
+
+    defaults:
+      run:
+        working-directory: ./website
+
+    steps:
+    - name: Clone repository
+      uses: actions/checkout@v6
+
+    - name: Build caching
+      uses: actions/cache@v5
+      with:
+        path: |
+          ~/.npm
+          ${{ github.workspace }}/website/.next/cache
+        key: ${{ runner.os }}-nextjs-${{ hashFiles('website/package-lock.json') }}-${{ hashFiles('website/**/*.js', 'website/**/*.jsx') }}
+        restore-keys: |
+          ${{ runner.os }}-nextjs-${{ hashFiles('website/package-lock.json') }}-
+
+    - name: Use Node.js
+      uses: actions/setup-node@v6
+      with:
+        node-version: 24
+        cache: npm
+        cache-dependency-path: website/package-lock.json
+
+    - name: Install dependencies
+      run: npm ci
+
+    - name: Lint
+      run: npm run lint
+
+    - name: Check for unused code
+      run: npm run knip
+
+    - name: Build
+      run: npm run build
+
+  build-server:
+    name: Server
+    runs-on: ubuntu-latest
+
+    defaults:
+      run:
+        working-directory: ./server
+
+    steps:
+    - name: Clone repository
+      uses: actions/checkout@v6
+
+    - name: Set up Go
+      uses: actions/setup-go@v6
+      with:
+        go-version-file: 'server/go.mod'
+        cache-dependency-path: 'server/go.sum'
+
+    - name: Get dependencies
+      run: go get -v ./...
+
+    - name: Vet
+      run: go vet ./...
+
+    - name: Test
+      run: go test ./...
+
+    - name: Build
+      run: go build -v -o bin/mailstead ./src

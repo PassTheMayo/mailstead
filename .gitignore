@@ -1,0 +1,9 @@
+node_modules/
+.next/
+.DS_Store
+.idea
+bin/
+data/
+website/out/
+server/src/web/out/*
+!server/src/web/out/.gitkeep

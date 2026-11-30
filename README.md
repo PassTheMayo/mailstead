@@ -1,0 +1,266 @@
+# Mailstead
+
+Mailstead is a complete mail server in a single program. You install one file, open it in your browser, and a setup wizard walks you through the rest: it connects to MongoDB, creates your administrator account, and drops you into a dashboard where you add your domains. For each domain it lists the DNS records to create, checks them for you, gets TLS certificates from Let's Encrypt and signs your email with DKIM.
+
+- **Receive email** for any number of domains, with SPF, DKIM and DMARC checks on everything that arrives. Email that fails the sender's DMARC policy is rejected or put in Junk, as the policy asks.
+- **Send email** signed with DKIM, through a queue that retries for three days and tells the sender when something cannot be delivered.
+- **Mailboxes** such as `you@example.com` or `support@example.com`, each with its own password, and an optional catch-all mailbox per domain for addresses that don't exist.
+- **Webmail** in the dashboard: read, search, file, reply to and forward email, with attachments. Mailbox owners can sign in to webmail with their email address.
+- **Any email app** over IMAP or POP3 for reading and SMTP for sending, on the standard ports with TLS.
+- **A REST API** for sending email from your own apps, with text, HTML and attachments.
+- **A mail log and queue** that show every email in and out, and why anything was rejected or deferred.
+
+## Contents
+
+- [What you need](#what-you-need)
+- [Installation](#installation)
+- [Setting up a domain](#setting-up-a-domain)
+- [Using email apps](#using-email-apps)
+- [Sending with the REST API](#sending-with-the-rest-api)
+- [How email is handled](#how-email-is-handled)
+- [Configuration](#configuration)
+- [Upgrading and backups](#upgrading-and-backups)
+- [Troubleshooting](#troubleshooting)
+- [Development](#development)
+
+## What you need
+
+- **A Linux server with a public IPv4 address**, such as a VPS. Mailstead also builds for macOS and Windows, but a mail server needs to be reachable from the internet around the clock.
+- **Port 25 open in both directions.** Many cloud providers block outgoing connections to port 25 on new accounts; ask yours to unblock it. Without it you can receive email but not send it.
+- **Control over reverse DNS** (the PTR record) for the server's IP address, usually in your hosting provider's control panel. Large providers reject email from servers without matching reverse DNS.
+- **A domain** whose DNS records you can edit.
+- **MongoDB 6 or later**, on the same server or anywhere Mailstead can reach. Follow [MongoDB's installation guide](https://www.mongodb.com/docs/manual/administration/install-on-linux/) for your distribution, then check it is running with `systemctl status mongod`.
+
+Nothing else may be listening on the mail ports. Debian ships Exim and some distributions ship Postfix; remove or disable them first (the install script warns you when it finds one).
+
+## Installation
+
+### With the install script
+
+On the server, run:
+
+```sh
+curl -fsSL https://github.com/OWNER/mailstead/releases/latest/download/install.sh | sudo sh
+```
+
+The script downloads the right build for your server, creates a `mailstead` system user, installs a systemd service that starts Mailstead at boot, and prints the address to open and the **setup code** to enter. It is safe to run again: on a server that already has Mailstead it upgrades the program and restarts it.
+
+Open the address it prints (`http://<your server's IP>/`) and follow the setup wizard:
+
+1. **Setup code.** The code Mailstead printed when it started, so nobody else can set up your server before you. It is also in `/etc/mailstead/setup-code` and in `journalctl -u mailstead`.
+2. **Database.** The MongoDB connection string and database name. The defaults work for MongoDB on the same server with no password. Mailstead tests the connection before you continue.
+3. **Administrator.** Your first and last name, and the username and password you sign in to the dashboard with.
+4. **Server.** The hostname this server introduces itself to other mail servers with, usually `mail.` followed by your main domain, and its public IP address, which Mailstead detects for you. Create an A record for the hostname and set the server's reverse DNS to it.
+5. **Finish.** Mailstead saves its configuration to `/etc/mailstead/config.yml`, starts the mail services and signs you in.
+
+### By hand
+
+Download the binary for your platform from the releases page, or [build it](#building) yourself, then run it as root (it needs the ports below 1024 and writes to `/etc/mailstead`):
+
+```sh
+sudo ./mailstead
+```
+
+To keep the configuration somewhere else, give it a directory with `-dir`, or set `MAILSTEAD_DIR`:
+
+```sh
+./mailstead -dir ./data
+```
+
+To use the install script with a binary you built, run it from the repository with `sudo MAILSTEAD_BINARY=bin/mailstead ./install.sh`.
+
+### Ports
+
+Open these ports in your firewall:
+
+| Port | Used for |
+| --- | --- |
+| 25 | Receiving email from other mail servers |
+| 80 | The web interface, and Let's Encrypt checking your domains |
+| 443 | The web interface over HTTPS |
+| 465, 587 | Sending email from email apps (SSL/TLS and STARTTLS) |
+| 993, 143 | Reading email in email apps over IMAP (SSL/TLS and STARTTLS) |
+| 995, 110 | Downloading email over POP3 (SSL/TLS and STARTTLS) |
+
+With `ufw`, for example: `sudo ufw allow 25,80,443,465,587,993,995/tcp`.
+
+## Setting up a domain
+
+In the dashboard, open **Domains** and choose **Add Domain**. Enter the domain your addresses end with, such as `example.com`. Mailstead creates its DKIM key and shows the records to add at your DNS provider:
+
+| Record | Name | Value | Why |
+| --- | --- | --- | --- |
+| A | `mail.example.com` | the server's IPv4 address | The name of your domain's mail server, which other servers and email apps connect to |
+| AAAA | `mail.example.com` | the server's IPv6 address | Only when the server has IPv6 set up |
+| MX | `example.com` | `mail.example.com`, priority 10 | Tells other servers to deliver your email here |
+| TXT | `example.com` | `v=spf1 mx -all` | SPF: only your mail server may send your email |
+| TXT | `mailstead._domainkey.example.com` | `v=DKIM1; k=rsa; p=…` | DKIM: the key your email is signed with |
+| TXT | `_dmarc.example.com` | `v=DMARC1; p=quarantine; adkim=r; aspf=r` | DMARC: what receivers should do with email that fails SPF and DKIM (recommended) |
+
+The domain's page has copy buttons for every name and value. Most DNS providers want names relative to the domain (`mail`, `@`, `mailstead._domainkey`, `_dmarc`); the page shows both forms. If you already have an SPF record, keep a single one and add `mx` to it rather than creating a second.
+
+Choose **Check Records**, or just wait: Mailstead checks domains still being set up every five minutes. It asks public DNS resolvers, so new records show up as soon as your DNS provider publishes them. Once every required record is found, the domain is verified and Mailstead gets a TLS certificate for `mail.example.com` from Let's Encrypt, which it renews by itself. Let's Encrypt connects to port 80 to check the domain, so that port must be reachable.
+
+Then open the domain's **Mailboxes** tab and create the addresses you want. Under **Settings** you can choose a catch-all mailbox, which receives email to addresses of the domain that have no mailbox.
+
+The **Settings** page in the sidebar runs the server-wide checks: whether the hostname points to the server, whether reverse DNS matches it, and whether outgoing connections to port 25 are blocked.
+
+## Using email apps
+
+Every mailbox works in Outlook, Apple Mail, Thunderbird, phone mail apps and anything else that speaks IMAP, POP3 and SMTP. The domain's **Setup** page shows these settings with the right server name:
+
+| | Server | Port and security |
+| --- | --- | --- |
+| IMAP (reading) | `mail.example.com` | 993 SSL/TLS, or 143 STARTTLS |
+| POP3 (downloading) | `mail.example.com` | 995 SSL/TLS, or 110 STARTTLS |
+| SMTP (sending) | `mail.example.com` | 465 SSL/TLS, or 587 STARTTLS |
+
+The username is the full email address and the password is the mailbox's password. Sending needs authentication, with the same details. Signing in is only possible over an encrypted connection, and ten wrong passwords from one address block it for fifteen minutes, across webmail, IMAP, POP3 and SMTP.
+
+IMAP supports folders (including nested ones), flags, search, `IDLE` for instant new-mail notifications, `MOVE` and `UIDPLUS`. Changes made anywhere, in webmail or another app, show up in every connected app.
+
+## Sending with the REST API
+
+Create an API key on the domain's **API keys** tab. A key can send from any address of its domain, and is only shown once, when it is created.
+
+```sh
+curl -X POST https://mail.example.com/api/v1/send \
+  -H "Authorization: Bearer ms_..." \
+  -H "Content-Type: application/json" \
+  -d '{
+    "from": "Example <hello@example.com>",
+    "to": ["someone@example.org"],
+    "subject": "Your order has shipped",
+    "text": "Your order is on its way.",
+    "html": "<p>Your order is on its way.</p>",
+    "attachments": [
+      { "filename": "receipt.pdf", "content_type": "application/pdf", "content": "JVBERi0xLjQK..." }
+    ]
+  }'
+```
+
+| Field | Type | |
+| --- | --- | --- |
+| `from` | string | The sender, with or without a name. Must be an address of the key's domain. |
+| `to`, `cc`, `bcc` | string or array of strings | The recipients, with or without names. At least one is needed, and at most 100 in all. |
+| `reply_to` | string or array of strings | Optional. Where replies should go. |
+| `subject` | string | The subject. |
+| `text`, `html` | string | The body as plain text, HTML, or both. With only HTML, a plain text version is made from it. |
+| `attachments` | array | Optional. Each has a `filename`, its `content` in base64, and optionally a `content_type`, which is otherwise guessed from the filename. |
+
+A successful request answers `202 Accepted`:
+
+```json
+{ "message_id": "1f3a…@example.com", "recipients": ["someone@example.org"] }
+```
+
+Email to mailboxes on the server is delivered straight away; email to other servers goes through the queue, where you can follow it on the **Queue** page. Errors answer with a 4xx status and a message saying what to fix, such as `{ "error": "from: this API key can only send from addresses at example.com" }`. A request may be up to the maximum message size (25 MB by default) once the attachments are encoded.
+
+## How email is handled
+
+**Receiving.** Port 25 only accepts email for addresses of your domains, rejecting everything else, so the server can't be used to relay spam. Email to an address without a mailbox is rejected, unless the domain has a catch-all mailbox. Each email's SPF, DKIM signatures and DMARC alignment are checked and recorded in an `Authentication-Results` header, which webmail shows above the email. When an email fails DMARC and its domain's policy is `reject`, it is refused; with `quarantine`, or when it fails SPF outright without passing DMARC, it goes to Junk.
+
+**Sending.** Email sent from webmail, email apps or the API is signed with the domain's DKIM key and delivered straight to each recipient's mail servers, using TLS whenever they offer it. When a server can't be reached or answers with a temporary error, the email is tried again after 1, 5, 15 and 30 minutes, then 1, 2 and 4 hours, and every 4 hours after that, for up to three days. When delivery fails for good, the sender gets an email explaining why, if they have a mailbox here. Sent and failed emails stay on the Queue page for a week.
+
+**Storage.** Domains, mailboxes and email live in MongoDB, with each email's raw message in GridFS. The mail log keeps 30 days of entries.
+
+## Configuration
+
+Everything Mailstead keeps outside the database is in its data directory, `/etc/mailstead` unless you give it another with `-dir`:
+
+| Path | |
+| --- | --- |
+| `config.yml` | The configuration, written by the setup wizard and the Settings page |
+| `dkim/<domain>.pem` | Each domain's DKIM signing key |
+| `certs/` | TLS certificates from Let's Encrypt, its account key, and the self-signed certificate used until a real one is issued |
+| `setup-code` | The setup code, until the setup wizard is finished |
+
+`config.yml` looks like this, with every key and its default:
+
+```yaml
+hostname: mail.example.com
+public_ipv4: 203.0.113.10
+public_ipv6: ""
+listen_address: ""            # the address every service listens on; empty for all
+database:
+    uri: mongodb://127.0.0.1:27017
+    name: mailstead
+ports:                        # set a port to 0 to turn that service off
+    http: 80
+    https: 443
+    smtp: 25
+    submission: 587
+    submissions: 465
+    imap: 143
+    imaps: 993
+    pop3: 110
+    pop3s: 995
+max_message_size: 26214400    # in bytes, for received and sent email
+acme:
+    email: ""                 # optional; Let's Encrypt may send certificate notices here
+    directory_url: https://acme-v02.api.letsencrypt.org/directory
+dkim_selector: mailstead      # the selector of new domains' DKIM keys
+```
+
+The hostname, addresses and certificate email can be changed on the Settings page. Restart Mailstead after editing the file by hand (`sudo systemctl restart mailstead`).
+
+Environment variables override the file without changing it: `MAILSTEAD_HOSTNAME`, `MAILSTEAD_LISTEN_ADDRESS`, `MAILSTEAD_DATABASE_URI`, `MAILSTEAD_DATABASE_NAME`, `MAILSTEAD_ACME_DIRECTORY_URL`, and `MAILSTEAD_HTTP_PORT`, `MAILSTEAD_HTTPS_PORT`, `MAILSTEAD_SMTP_PORT`, `MAILSTEAD_SUBMISSION_PORT`, `MAILSTEAD_SUBMISSIONS_PORT`, `MAILSTEAD_IMAP_PORT`, `MAILSTEAD_IMAPS_PORT`, `MAILSTEAD_POP3_PORT` and `MAILSTEAD_POP3S_PORT`. The port variables also apply before the setup wizard has run, for example to serve the wizard on another port. `MAILSTEAD_DIR` sets the data directory when `-dir` isn't given, and `mailstead -version` prints the version.
+
+## Upgrading and backups
+
+Run the install script again to upgrade; it replaces the binary and restarts the service. Your configuration and email are untouched.
+
+Back up two things: the database, with `mongodump --db mailstead`, and the data directory, `/etc/mailstead`, which holds the DKIM keys your DNS records publish. To move to a new server, restore both, install Mailstead, and update the A records and reverse DNS to the new address.
+
+## Troubleshooting
+
+Mailstead logs to the system journal: `journalctl -u mailstead -f`. The **Mail log** page shows each email received, rejected, sent, deferred or bounced, with the reason, and the **Overview** lists anything that needs attention.
+
+- **A service shows "Not running" on the Settings page.** Something else is using its port, often Exim or Postfix on port 25. Stop it, then restart Mailstead.
+- **Sending stays deferred with connection timeouts.** Your hosting provider is probably blocking outgoing port 25. The deliverability checks on the Settings page test for it.
+- **Email you send lands in spam.** Make sure the domain is verified (all DNS records found), reverse DNS matches the hostname, and the DMARC record exists. New servers and IP addresses also need some time to build a reputation.
+- **The certificate could not be issued.** Let's Encrypt must reach `mail.<domain>` on port 80. Check the A record and your firewall, then choose Try Again on the domain's page. Until a certificate is issued, email apps see a self-signed certificate and warn about it.
+- **You lost the administrator password.** Any other administrator can remove the account and add it again. With no administrator left, stop Mailstead, delete `config.yml` (the database is kept) and finish the setup wizard again with the same database and a new administrator username.
+
+## Development
+
+The repository holds two parts that build into one binary:
+
+| Directory | |
+| --- | --- |
+| `server/` | The Go server: the SMTP, IMAP and POP3 services, delivery queue, TLS certificates, DNS checks and the HTTP API. It embeds the website from `server/src/web/out`. |
+| `website/` | The web interface, a Next.js app exported as static files. |
+
+### Running locally
+
+You need Go 1.27 or later, Node.js 24 or later, and MongoDB. Start the server on unprivileged ports, keeping its data in `./data`:
+
+```sh
+cd server
+MAILSTEAD_HTTP_PORT=8080 MAILSTEAD_HTTPS_PORT=8443 MAILSTEAD_SMTP_PORT=2525 MAILSTEAD_SUBMISSION_PORT=2587 \
+MAILSTEAD_SUBMISSIONS_PORT=2465 MAILSTEAD_IMAP_PORT=2143 MAILSTEAD_IMAPS_PORT=2993 MAILSTEAD_POP3_PORT=2110 \
+MAILSTEAD_POP3S_PORT=2995 go run ./src -dir ./data
+```
+
+Then run the website's development server, which passes API requests on to the Go server at `http://127.0.0.1:8080` (set `MAILSTEAD_API_URL` to use another address):
+
+```sh
+cd website
+npm install
+npm run dev
+```
+
+Open http://localhost:3000 and complete the setup wizard with the setup code from `server/data/setup-code`.
+
+### Building
+
+`make build` at the repository root builds the website, copies it into the server and builds `bin/mailstead` for your platform. `make release VERSION=v1.0.0` builds it for Linux, macOS and Windows on amd64 and arm64 (Windows on amd64 only).
+
+Before sending changes, run the same checks as CI:
+
+```sh
+cd website && npm run lint && npm run knip && npm run build
+cd server && go vet ./... && go test ./...
+```
+
+Pushing a tag such as `v1.0.0` runs the release workflow, which publishes the binaries and the install script, with this repository filled in, as a GitHub release.
