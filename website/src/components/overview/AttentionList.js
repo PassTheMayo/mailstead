@@ -53,7 +53,7 @@ export default function AttentionList({ items }) {
                             })
                         }
                     </div>
-                    : <p className="text-sm text-muted-foreground">Everything is set up and running.</p>
+                    : <p className="my-auto text-center text-sm text-muted-foreground">Everything is set up and running.</p>
             }
         </IconCard>
     );

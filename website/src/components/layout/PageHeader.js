@@ -9,7 +9,7 @@ import { SidebarTrigger } from '@/components/shadcn/sidebar';
 
 export default function PageHeader({ breadcrumb = [] }) {
     return (
-        <header className="sticky top-0 z-40 flex h-14 shrink-0 items-center gap-2 border-b bg-background/85 px-4 backdrop-blur-lg">
+        <header className="sticky top-0 z-40 flex h-14 shrink-0 items-center gap-2 bg-background/85 px-4 backdrop-blur-lg">
             <SidebarTrigger className="-ml-1 text-muted-foreground hover:text-foreground" />
             <Separator orientation="vertical" className="mr-2 data-vertical:h-4 data-vertical:self-auto" />
             <Breadcrumb className="min-w-0">

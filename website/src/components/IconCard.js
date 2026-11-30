@@ -36,7 +36,7 @@ export default function IconCard({
             </CardHeader>
             {
                 children
-                    ? <CardContent className="flex flex-col gap-5">{children}</CardContent>
+                    ? <CardContent className="flex flex-1 flex-col gap-5">{children}</CardContent>
                     : null
             }
         </Card>

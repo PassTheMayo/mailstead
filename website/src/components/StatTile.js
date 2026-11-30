@@ -12,7 +12,7 @@ export default function StatTile({
 }) {
     const tile = (
         <Card className={cn('h-full', href ? 'transition-[translate,box-shadow] hover:-translate-y-px hover:shadow-card-raised' : '')}>
-            <CardContent className="flex h-full flex-col gap-3">
+            <CardContent className="flex h-full flex-col gap-1.5">
                 <div className="flex items-center justify-between text-sm text-muted-foreground">
                     {label}
                     <Icon className="size-4" />
