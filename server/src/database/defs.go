@@ -81,8 +81,14 @@ type DomainDocument struct {
 	VerifiedAt        *time.Time        `bson:"verifiedAt" json:"verified_at"`
 	DNSCheck          *DNSCheck         `bson:"dnsCheck" json:"dns_check"`
 	Certificate       CertificateStatus `bson:"certificate" json:"certificate"`
-	CreatedAt         time.Time         `bson:"createdAt" json:"created_at"`
-	UpdatedAt         time.Time         `bson:"updatedAt" json:"updated_at"`
+
+	// AutoconfigCertificates are the TLS certificates of the names email apps look up the domain's settings at, by the
+	// ID of their DNS record (dnscheck.AutoconfigRecords). A name gets one once its record is found and the domain is
+	// verified.
+	AutoconfigCertificates map[string]CertificateStatus `bson:"autoconfigCertificates,omitempty" json:"autoconfig_certificates"`
+
+	CreatedAt time.Time `bson:"createdAt" json:"created_at"`
+	UpdatedAt time.Time `bson:"updatedAt" json:"updated_at"`
 }
 
 // DNSCheck is the outcome of the last time a domain's DNS records were checked

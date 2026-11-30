@@ -138,6 +138,17 @@ func clientIP(r *http.Request) net.IP {
 	return net.ParseIP(host)
 }
 
+// requestHost is the name a web request was made to, without its port
+func requestHost(r *http.Request) string {
+	host, _, err := net.SplitHostPort(r.Host)
+
+	if err != nil {
+		host = r.Host
+	}
+
+	return strings.ToLower(strings.TrimSuffix(host, "."))
+}
+
 // readJSON decodes a request's JSON body, rejecting unknown fields so mistakes in API calls are noticed
 func readJSON(r *http.Request, out any) error {
 	decoder := json.NewDecoder(io.LimitReader(r.Body, maxJSONBodySize))
@@ -161,6 +172,13 @@ func writeJSON(w http.ResponseWriter, status int, value any) {
 
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
+	w.Write(data)
+}
+
+// writeXML responds with an XML document, for the email apps that look up a domain's settings
+func writeXML(w http.ResponseWriter, data []byte) {
+	w.Header().Set("Content-Type", "application/xml; charset=utf-8")
+	w.WriteHeader(http.StatusOK)
 	w.Write(data)
 }
 

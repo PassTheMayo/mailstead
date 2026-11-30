@@ -59,37 +59,89 @@ func verifyDomain(domain *database.DomainDocument) (*database.DomainDocument, er
 
 	domain.DNSCheck = check
 
-	if passed && domain.Certificate.Status != database.CertificateStatusIssued && domain.Certificate.Status != database.CertificateStatusPending {
-		issueDomainCertificate(domain)
+	if certificate := mailHostCertificate(domain); passed && certificate.needsIssuing() {
+		domain.Certificate = certificate.issue(domain.ID)
+	}
+
+	// The names email apps look up the domain's settings at get theirs once the domain is verified and their own
+	// records, which are optional, are found
+	if domain.VerifiedAt != nil {
+		for _, record := range dnscheck.AutoconfigRecords {
+			if certificate := autoconfigCertificate(domain, record); dnscheck.Found(check.Records, record) && certificate.needsIssuing() {
+				if domain.AutoconfigCertificates == nil {
+					domain.AutoconfigCertificates = make(map[string]database.CertificateStatus)
+				}
+
+				domain.AutoconfigCertificates[record] = certificate.issue(domain.ID)
+			}
+		}
 	}
 
 	return domain, nil
 }
 
-// issueDomainCertificate gets the TLS certificate for a domain's mail host in the background
-func issueDomainCertificate(domain *database.DomainDocument) {
+// domainCertificate is one of a domain's names that gets a TLS certificate: its mail host, or a name email apps look up
+// its settings at
+type domainCertificate struct {
+	host   string
+	field  string // the field of the domain document that keeps where getting it is at
+	status database.CertificateStatus
+}
+
+func mailHostCertificate(domain *database.DomainDocument) domainCertificate {
+	return domainCertificate{host: dnscheck.MailHost(domain.Name), field: "certificate", status: domain.Certificate}
+}
+
+// autoconfigCertificate is the certificate of the name that one of dnscheck.AutoconfigRecords leads to the mail host
+func autoconfigCertificate(domain *database.DomainDocument, record string) domainCertificate {
+	return domainCertificate{
+		host:   dnscheck.AutoconfigHost(domain.Name, record),
+		field:  "autoconfigCertificates." + record,
+		status: domain.AutoconfigCertificates[record],
+	}
+}
+
+// domainCertificates lists each of a domain's names that gets a TLS certificate
+func domainCertificates(domain *database.DomainDocument) []domainCertificate {
+	result := []domainCertificate{mailHostCertificate(domain)}
+
+	for _, record := range dnscheck.AutoconfigRecords {
+		result = append(result, autoconfigCertificate(domain, record))
+	}
+
+	return result
+}
+
+// needsIssuing reports whether the certificate has not been asked for yet, or could not be had
+func (c domainCertificate) needsIssuing() bool {
+	return c.status.Status != database.CertificateStatusIssued && c.status.Status != database.CertificateStatusPending
+}
+
+// issue gets the certificate in the background, keeping where it is at in the domain document. It returns the pending
+// status, for the caller's copy of the domain.
+func (c domainCertificate) issue(domainID string) database.CertificateStatus {
 	now := time.Now()
-	domain.Certificate = database.CertificateStatus{Status: database.CertificateStatusPending, UpdatedAt: &now}
+	pending := database.CertificateStatus{Status: database.CertificateStatusPending, UpdatedAt: &now}
 
-	db.UpdateOne(database.CollectionDomains, bson.M{"_id": domain.ID}, bson.M{"$set": bson.M{"certificate": domain.Certificate}})
-
-	host := dnscheck.MailHost(domain.Name)
+	db.UpdateOne(database.CollectionDomains, bson.M{"_id": domainID}, bson.M{"$set": bson.M{c.field: pending}})
 
 	go func() {
-		expiresAt, err := certManager.Issue(host)
+		expiresAt, err := certManager.Issue(c.host)
 		now := time.Now()
 		status := database.CertificateStatus{Status: database.CertificateStatusIssued, ExpiresAt: &expiresAt, UpdatedAt: &now}
 
 		if err != nil {
-			slog.Warn("Could not get a TLS certificate", slog.String("host", host), slog.String("error", err.Error()))
+			slog.Warn("Could not get a TLS certificate", slog.String("host", c.host), slog.String("error", err.Error()))
 
 			status = database.CertificateStatus{Status: database.CertificateStatusFailed, Error: err.Error(), UpdatedAt: &now}
 		} else {
-			slog.Info("Got a TLS certificate", slog.String("host", host), slog.Time("expires_at", expiresAt))
+			slog.Info("Got a TLS certificate", slog.String("host", c.host), slog.Time("expires_at", expiresAt))
 		}
 
-		db.UpdateOne(database.CollectionDomains, bson.M{"_id": domain.ID}, bson.M{"$set": bson.M{"certificate": status}})
+		db.UpdateOne(database.CollectionDomains, bson.M{"_id": domainID}, bson.M{"$set": bson.M{c.field: status}})
 	}()
+
+	return pending
 }
 
 // issueHostnameCertificate gets the TLS certificate for the server hostname in the background
@@ -140,7 +192,7 @@ func loadCertificates() {
 		hostnameCertificate.Unlock()
 	}
 
-	domains, err := db.FindManyDomains(bson.M{"certificate.status": bson.M{"$in": bson.A{database.CertificateStatusIssued, database.CertificateStatusPending}}})
+	domains, err := db.FindManyDomains(bson.M{})
 
 	if err != nil {
 		slog.Error("Could not load the domains' certificates", slog.String("error", err.Error()))
@@ -149,15 +201,16 @@ func loadCertificates() {
 	}
 
 	for _, domain := range domains {
-		if domain.Certificate.Status == database.CertificateStatusPending {
-			// The server stopped while getting it, so start again
-			issueDomainCertificate(domain)
-
-			continue
-		}
-
-		if _, err = certManager.Load(dnscheck.MailHost(domain.Name)); err != nil {
-			issueDomainCertificate(domain)
+		for _, certificate := range domainCertificates(domain) {
+			switch certificate.status.Status {
+			case database.CertificateStatusPending:
+				// The server stopped while getting it, so start again
+				certificate.issue(domain.ID)
+			case database.CertificateStatusIssued:
+				if _, err = certManager.Load(certificate.host); err != nil {
+					certificate.issue(domain.ID)
+				}
+			}
 		}
 	}
 }
@@ -201,24 +254,30 @@ func hourlyMaintenance() {
 		}
 	}
 
-	domains, err := db.FindManyDomains(bson.M{"certificate.status": database.CertificateStatusIssued})
+	domains, err := db.FindManyDomains(bson.M{})
 
 	if err != nil {
 		return
 	}
 
 	for _, domain := range domains {
-		expiresAt, err := certManager.Load(dnscheck.MailHost(domain.Name))
+		for _, certificate := range domainCertificates(domain) {
+			if certificate.status.Status != database.CertificateStatusIssued {
+				continue
+			}
 
-		if err != nil || (domain.Certificate.ExpiresAt != nil && expiresAt.Equal(*domain.Certificate.ExpiresAt)) {
-			continue
+			expiresAt, err := certManager.Load(certificate.host)
+
+			if err != nil || (certificate.status.ExpiresAt != nil && expiresAt.Equal(*certificate.status.ExpiresAt)) {
+				continue
+			}
+
+			db.UpdateOne(database.CollectionDomains, bson.M{"_id": domain.ID}, bson.M{"$set": bson.M{certificate.field + ".expiresAt": expiresAt}})
 		}
-
-		db.UpdateOne(database.CollectionDomains, bson.M{"_id": domain.ID}, bson.M{"$set": bson.M{"certificate.expiresAt": expiresAt}})
 	}
 }
 
-// deleteDomain deletes a domain with its mailboxes, their email, its aliases, API keys, DKIM key and certificate
+// deleteDomain deletes a domain with its mailboxes, their email, its aliases, API keys, DKIM key and certificates
 func deleteDomain(domain *database.DomainDocument) error {
 	mailboxes, err := db.FindManyMailboxes(bson.M{"domainID": domain.ID})
 
@@ -261,7 +320,10 @@ func deleteDomain(domain *database.DomainDocument) error {
 	}
 
 	dkimKeys.Delete(domain.Name)
-	certManager.Forget(dnscheck.MailHost(domain.Name))
+
+	for _, certificate := range domainCertificates(domain) {
+		certManager.Forget(certificate.host)
+	}
 
 	if err = os.Remove(dkimKeyFile(domain.Name)); err != nil && !os.IsNotExist(err) {
 		slog.Warn("Could not delete a DKIM key", slog.String("domain", domain.Name), slog.String("error", err.Error()))

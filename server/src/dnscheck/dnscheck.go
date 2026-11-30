@@ -26,9 +26,18 @@ const (
 	RecordDKIM  = "dkim"
 	RecordDMARC = "dmarc"
 
+	// RecordAutoconfig and RecordAutodiscover lead the names email apps look up a domain's settings at to its mail host
+	RecordAutoconfig   = "autoconfig"
+	RecordAutodiscover = "autodiscover"
+
 	// publicResolvers are asked first, so records that were just added are seen without waiting for a local cache
 	publicResolvers = "1.1.1.1:53,8.8.8.8:53"
 )
+
+// AutoconfigRecords are the IDs of the records that let email apps find a domain's settings by themselves, from just
+// the email address. Each is also the name under the domain that the apps look the settings up at: autoconfig.<domain>
+// for Thunderbird and many other apps, and autodiscover.<domain> for Outlook.
+var AutoconfigRecords = []string{RecordAutoconfig, RecordAutodiscover}
 
 // Record is a DNS record a domain needs for the server to receive and send its email
 type Record struct {
@@ -53,6 +62,11 @@ type Server struct {
 // MailHost is the name of a domain's mail server, which its MX record points to and email clients connect to
 func MailHost(domain string) string {
 	return "mail." + domain
+}
+
+// AutoconfigHost is the name email apps look up a domain's settings at, for one of AutoconfigRecords
+func AutoconfigHost(domain, record string) string {
+	return record + "." + domain
 }
 
 // sender is an address a domain's email is sent from, with the hostname mail servers are greeted as from it
@@ -163,6 +177,20 @@ func Expected(server Server, domain *database.DomainDocument, zones []*database.
 			Value:   "v=DMARC1; p=quarantine; adkim=r; aspf=r",
 			Purpose: "DMARC tells receivers to treat email from " + domain.Name + " that fails SPF and DKIM as spam.",
 		},
+		Record{
+			ID:      RecordAutoconfig,
+			Type:    "CNAME",
+			Name:    AutoconfigHost(domain.Name, RecordAutoconfig),
+			Value:   host,
+			Purpose: "Lets Thunderbird and many other email apps fill in the server settings by themselves, from just the email address.",
+		},
+		Record{
+			ID:      RecordAutodiscover,
+			Type:    "CNAME",
+			Name:    AutoconfigHost(domain.Name, RecordAutodiscover),
+			Value:   host,
+			Purpose: "Lets Outlook fill in the server settings by itself, from just the email address.",
+		},
 	)
 
 	for _, zone := range zones {
@@ -181,24 +209,19 @@ func Expected(server Server, domain *database.DomainDocument, zones []*database.
 // Passed reports whether every required record was found
 func Passed(records []Record, results []database.DNSRecordResult) bool {
 	for _, record := range records {
-		if !record.Required {
-			continue
-		}
-
-		passed := false
-
-		for _, result := range results {
-			if result.ID == record.ID && result.Status == StatusPass {
-				passed = true
-			}
-		}
-
-		if !passed {
+		if record.Required && !Found(results, record.ID) {
 			return false
 		}
 	}
 
 	return true
+}
+
+// Found reports whether the record with ID id was found
+func Found(results []database.DNSRecordResult, id string) bool {
+	return slices.ContainsFunc(results, func(result database.DNSRecordResult) bool {
+		return result.ID == id && result.Status == StatusPass
+	})
 }
 
 // NewResolver returns a resolver that asks public DNS resolvers first, and the system's resolver when those cannot be
@@ -239,6 +262,8 @@ func Check(
 			result = checkAddress(ctx, resolver, "ip4", record)
 		case record.Type == "AAAA":
 			result = checkAddress(ctx, resolver, "ip6", record)
+		case record.Type == "CNAME":
+			result = checkAlias(ctx, resolver, server, record)
 		case record.ID == RecordMX:
 			result = checkMX(ctx, resolver, server, record)
 		case record.ID == RecordSPF:
@@ -276,6 +301,28 @@ func checkAddress(ctx context.Context, resolver *net.Resolver, network string, r
 
 	if !slices.Contains(found, record.Value) {
 		return database.DNSRecordResult{Status: StatusFail, Found: found, Message: record.Name + " points to another address."}
+	}
+
+	return database.DNSRecordResult{Status: StatusPass, Found: found}
+}
+
+// checkAlias passes when the name leads to this server, whether as the expected CNAME record or as an A record of the
+// server's address
+func checkAlias(ctx context.Context, resolver *net.Resolver, server Server, record Record) database.DNSRecordResult {
+	addresses, err := resolver.LookupIP(ctx, "ip4", record.Name)
+
+	if err != nil || len(addresses) < 1 {
+		return database.DNSRecordResult{Status: StatusMissing, Message: lookupMessage(err, record.Name+" has no CNAME record yet.")}
+	}
+
+	found := make([]string, len(addresses))
+
+	for i, address := range addresses {
+		found[i] = address.String()
+	}
+
+	if !slices.Contains(found, server.IPv4) {
+		return database.DNSRecordResult{Status: StatusFail, Found: found, Message: record.Name + " points to another address. Make it a CNAME record of " + record.Value + "."}
 	}
 
 	return database.DNSRecordResult{Status: StatusPass, Found: found}

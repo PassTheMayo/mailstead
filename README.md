@@ -7,7 +7,7 @@ Mailstead is a complete mail server in a single program. You install one file, o
 - **Mailboxes** such as `you@example.com` or `support@example.com`, each with its own password, and an optional catch-all mailbox per domain for addresses that don't exist.
 - **Aliases and forwarding**: extra addresses such as `sales@example.com` whose email goes to one or more mailboxes, and email forwarded on to addresses on other servers, from an alias or from a mailbox.
 - **Webmail** in the dashboard: read, search, file, reply to and forward email, with attachments. Mailbox owners can sign in to webmail with their email address.
-- **Any email app** over IMAP or POP3 for reading and SMTP for sending, on the standard ports with TLS.
+- **Any email app** over IMAP or POP3 for reading and SMTP for sending, on the standard ports with TLS. Thunderbird, Outlook and many other apps fill in the settings by themselves from just the email address.
 - **A REST API and SMTP for apps**: API keys let your own apps send from any address of a domain, such as `alerts@` or `billing@`, without a mailbox for each.
 - **A mail log and queue** that show every email in and out, and why anything was rejected or deferred.
 
@@ -79,7 +79,7 @@ Open these ports in your firewall:
 | --- | --- |
 | 25 | Receiving email from other mail servers |
 | 80 | The web interface, and Let's Encrypt checking your domains |
-| 443 | The web interface over HTTPS |
+| 443 | The web interface over HTTPS, and email apps looking up their settings |
 | 465, 587 | Sending email from email apps (SSL/TLS and STARTTLS) |
 | 993, 143 | Reading email in email apps over IMAP (SSL/TLS and STARTTLS) |
 | 995, 110 | Downloading email over POP3 (SSL/TLS and STARTTLS) |
@@ -98,10 +98,12 @@ In the dashboard, open **Domains** and choose **Add Domain**. Enter the domain y
 | TXT | `example.com` | `v=spf1 mx -all`, plus `ip6:` and the server's IPv6 address when it has one | SPF: only your mail server may send your email |
 | TXT | `mailstead._domainkey.example.com` | `v=DKIM1; k=rsa; p=…` | DKIM: the key your email is signed with |
 | TXT | `_dmarc.example.com` | `v=DMARC1; p=quarantine; adkim=r; aspf=r` | DMARC: what receivers should do with email that fails SPF and DKIM (recommended) |
+| CNAME | `autoconfig.example.com` | `mail.example.com` | Where Thunderbird and many other email apps look up the server settings (recommended) |
+| CNAME | `autodiscover.example.com` | `mail.example.com` | Where Outlook looks up the server settings (recommended) |
 
-The domain's page has copy buttons for every name and value. Most DNS providers want names relative to the domain (`mail`, `@`, `mailstead._domainkey`, `_dmarc`); the page shows both forms. If you already have an SPF record, keep a single one and add `mx` and any `ip4:` or `ip6:` entries the page lists to it rather than creating a second.
+The domain's page has copy buttons for every name and value. Most DNS providers want names relative to the domain (`mail`, `@`, `mailstead._domainkey`, `_dmarc`, `autoconfig`, `autodiscover`); the page shows both forms. If you already have an SPF record, keep a single one and add `mx` and any `ip4:` or `ip6:` entries the page lists to it rather than creating a second.
 
-Choose **Check Records**, or just wait: Mailstead checks domains still being set up every five minutes. It asks public DNS resolvers, so new records show up as soon as your DNS provider publishes them. Once every required record is found, the domain is verified and Mailstead gets a TLS certificate for `mail.example.com` from Let's Encrypt, which it renews by itself. Let's Encrypt connects to port 80 to check the domain, so that port must be reachable.
+Choose **Check Records**, or just wait: Mailstead checks domains still being set up every five minutes. It asks public DNS resolvers, so new records show up as soon as your DNS provider publishes them. Once every required record is found, the domain is verified and Mailstead gets a TLS certificate for `mail.example.com` from Let's Encrypt, which it renews by itself. It gets one for `autoconfig.example.com` and `autodiscover.example.com` too, once their records are found. Let's Encrypt connects to port 80 to check the domain, so that port must be reachable.
 
 Then open the domain's **Mailboxes** tab and create the addresses you want. Under **Settings** you can choose a catch-all mailbox, which receives email to addresses of the domain that have no mailbox.
 
@@ -119,7 +121,9 @@ Every mailbox works in Outlook, Apple Mail, Thunderbird, phone mail apps and any
 | POP3 (downloading) | `mail.example.com` | 995 SSL/TLS, or 110 STARTTLS |
 | SMTP (sending) | `mail.example.com` | 465 SSL/TLS, or 587 STARTTLS |
 
-The username is the full email address and the password is the mailbox's password. Sending needs authentication, with the same details. Signing in is only possible over an encrypted connection, and ten wrong passwords from one address block it for fifteen minutes, across webmail, IMAP, POP3 and SMTP.
+The username is the full email address and the password is the mailbox's password. Sending needs authentication, with the same details.
+
+With the `autoconfig` and `autodiscover` records in place, most people never see these settings: Thunderbird, Outlook and many other apps only ask for the email address and password, and look up the rest from the server. Thunderbird and apps that work like it read `https://autoconfig.example.com/mail/config-v1.1.xml` (Mozilla's autoconfig format), and Outlook posts to `https://autodiscover.example.com/autodiscover/autodiscover.xml` (Microsoft's Autodiscover). Both name the server and ports above, with SSL/TLS ports preferred over STARTTLS. Ports turned off in `config.yml` are left out. The **Email app settings** card on the Setup page shows whether each lookup works, which needs its record found and its certificate issued. For a domain that is already verified, choose **Check Records** after adding the records. Signing in is only possible over an encrypted connection, and ten wrong passwords from one address block it for fifteen minutes, across webmail, IMAP, POP3 and SMTP.
 
 IMAP supports folders (including nested ones), flags, search, `IDLE` for instant new-mail notifications, `MOVE` and `UIDPLUS`. Changes made anywhere, in webmail or another app, show up in every connected app.
 

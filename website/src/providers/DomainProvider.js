@@ -1,6 +1,7 @@
 'use client';
 
 import { createContext } from 'react';
+import hasPendingCertificate from '@/util/hasPendingCertificate';
 import { useQuery } from '@tanstack/react-query';
 
 export const DomainContext = createContext(null);
@@ -10,7 +11,7 @@ export function DomainProvider({ id, children }) {
     const query = useQuery({
         queryKey: ['domains', id],
         enabled: Boolean(id),
-        refetchInterval: (query) => query.state.data?.certificate?.status === 'pending' ? 3000 : 30000
+        refetchInterval: (query) => query.state.data && hasPendingCertificate(query.state.data) ? 3000 : 30000
     });
 
     return (

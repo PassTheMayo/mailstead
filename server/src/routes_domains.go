@@ -221,10 +221,13 @@ func handlePostDomains(w http.ResponseWriter, r *http.Request, user *database.Us
 		return
 	}
 
-	// The records may already be in place, such as when moving from another server
+	// The records may already be in place, such as when moving from another server. The check changes the domain it is
+	// given, so it gets a copy of the one this response is made from.
+	checked := *domain
+
 	go func() {
-		if _, err := verifyDomain(domain); err != nil {
-			slog.Error("Could not check a domain's DNS records", slog.String("domain", domain.Name), slog.String("error", err.Error()))
+		if _, err := verifyDomain(&checked); err != nil {
+			slog.Error("Could not check a domain's DNS records", slog.String("domain", checked.Name), slog.String("error", err.Error()))
 		}
 	}()
 
@@ -366,7 +369,7 @@ func handlePostDomainCertificate(w http.ResponseWriter, r *http.Request, user *d
 	}
 
 	if domain.Certificate.Status != database.CertificateStatusPending {
-		issueDomainCertificate(domain)
+		domain.Certificate = mailHostCertificate(domain).issue(domain.ID)
 	}
 
 	response, err := newDomainResponse(domain, true)

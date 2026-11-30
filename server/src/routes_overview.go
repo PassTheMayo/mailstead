@@ -5,7 +5,6 @@ import (
 	"time"
 
 	"main/src/database"
-	"main/src/dnscheck"
 
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
@@ -181,11 +180,16 @@ func attentionItems() ([]attentionItem, error) {
 	}
 
 	for _, domain := range domains {
-		switch {
-		case domain.VerifiedAt == nil:
+		if domain.VerifiedAt == nil {
 			items = append(items, attentionItem{Kind: "domain_unverified", DomainID: domain.ID, Name: domain.Name})
-		case domain.Certificate.Status == database.CertificateStatusFailed:
-			items = append(items, attentionItem{Kind: "certificate_failed", DomainID: domain.ID, Name: dnscheck.MailHost(domain.Name), Detail: domain.Certificate.Error})
+
+			continue
+		}
+
+		for _, certificate := range domainCertificates(domain) {
+			if certificate.status.Status == database.CertificateStatusFailed {
+				items = append(items, attentionItem{Kind: "certificate_failed", DomainID: domain.ID, Name: certificate.host, Detail: certificate.status.Error})
+			}
 		}
 	}
 

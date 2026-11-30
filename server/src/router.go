@@ -3,7 +3,6 @@ package main
 import (
 	"fmt"
 	"log/slog"
-	"net"
 	"net/http"
 	"runtime/debug"
 	"strings"
@@ -92,6 +91,13 @@ func router() http.Handler {
 
 	mux.HandleFunc("POST /api/v1/send", handlePostAPISend)
 
+	// Where email apps look up a domain's settings: Mozilla's autoconfig paths for Thunderbird and the apps that work
+	// like it, and Outlook's Autodiscover path, which some clients capitalize as Exchange does
+	mux.HandleFunc("GET /mail/config-v1.1.xml", handleGetAutoconfig)
+	mux.HandleFunc("GET /.well-known/autoconfig/mail/config-v1.1.xml", handleGetAutoconfig)
+	mux.HandleFunc("POST /autodiscover/autodiscover.xml", handlePostAutodiscover)
+	mux.HandleFunc("POST /Autodiscover/Autodiscover.xml", handlePostAutodiscover)
+
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "Not found")
 	})
@@ -105,12 +111,7 @@ func router() http.Handler {
 // the web interface, redirecting to HTTPS for names that have a certificate
 func httpHandler() http.Handler {
 	redirect := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		host, _, err := net.SplitHostPort(r.Host)
-
-		if err != nil {
-			host = r.Host
-		}
-
+		host := requestHost(r)
 		c := currentConfig()
 
 		if httpsServer != nil && c.Ports.HTTPS == 443 && certManager.IsIssued(host) && r.Header.Get("X-Forwarded-Proto") != "https" {
