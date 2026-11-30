@@ -20,7 +20,7 @@ export default function OnboardingCard() {
         <Card>
             <CardContent className="flex flex-col gap-5">
                 <div>
-                    <h2 className="text-xl font-semibold tracking-tight">Let&apos;s set up your first domain</h2>
+                    <h2 className="text-xl font-bold tracking-tight">Let&apos;s set up your first domain</h2>
                     <p className="mt-1 max-w-2xl text-sm text-muted-foreground">Your server is running. Add a domain to start receiving and sending email with it.</p>
                 </div>
                 <ol className="grid gap-4 md:grid-cols-3">

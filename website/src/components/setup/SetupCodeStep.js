@@ -33,7 +33,7 @@ export default function SetupCodeStep({ value, onNext }) {
     return (
         <form onSubmit={formik.handleSubmit} className="flex flex-col gap-6">
             <div>
-                <h2 className="text-xl font-semibold tracking-tight">Welcome to Mailstead</h2>
+                <h2 className="text-xl font-bold tracking-tight">Welcome to Mailstead</h2>
                 <p className="mt-1 text-sm text-muted-foreground">This wizard connects Mailstead to its database and creates your administrator account. It takes about two minutes.</p>
             </div>
             <Alert>

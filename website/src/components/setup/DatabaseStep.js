@@ -53,7 +53,7 @@ export default function DatabaseStep({ code, value, onBack, onNext }) {
     return (
         <form onSubmit={formik.handleSubmit} className="flex flex-col gap-6">
             <div>
-                <h2 className="text-xl font-semibold tracking-tight">Connect the database</h2>
+                <h2 className="text-xl font-bold tracking-tight">Connect the database</h2>
                 <p className="mt-1 text-sm text-muted-foreground">Mailstead keeps domains, mailboxes and email in MongoDB. If MongoDB runs on this server with the default settings, the values below already work.</p>
             </div>
             <FormInput

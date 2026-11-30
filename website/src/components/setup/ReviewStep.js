@@ -39,7 +39,7 @@ export default function ReviewStep({ values, onBack, onFinish }) {
     return (
         <form onSubmit={submit} className="flex flex-col gap-6">
             <div>
-                <h2 className="text-xl font-semibold tracking-tight">Review and finish</h2>
+                <h2 className="text-xl font-bold tracking-tight">Review and finish</h2>
                 <p className="mt-1 text-sm text-muted-foreground">Mailstead saves this to its configuration file, starts the mail services and signs you in.</p>
             </div>
             <dl className="divide-y rounded-lg border px-4">

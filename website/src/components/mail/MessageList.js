@@ -35,7 +35,7 @@ export default function MessageList({ folder, onOpenFolders }) {
                     <Button variant="ghost" size="icon-sm" className="-ml-1 lg:hidden" onClick={onOpenFolders} aria-label="Folders">
                         <MenuIcon />
                     </Button>
-                    <h2 className="min-w-0 flex-1 truncate text-lg font-semibold tracking-tight">{folder ? folderMeta(folder).label : 'Mail'}</h2>
+                    <h2 className="min-w-0 flex-1 truncate text-lg font-bold tracking-tight">{folder ? folderMeta(folder).label : 'Mail'}</h2>
                     <Button variant="ghost" size="icon-sm" onClick={() => messages.refetch()} aria-label="Refresh" disabled={messages.isFetching}>
                         <RefreshCwIcon className={messages.isFetching ? 'animate-spin' : ''} />
                     </Button>

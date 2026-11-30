@@ -1,6 +1,6 @@
 import '@/styles/global.css';
 
-import { Inter, JetBrains_Mono } from 'next/font/google';
+import { DM_Sans, Inter, JetBrains_Mono } from 'next/font/google';
 import { Toaster } from '@/components/shadcn/sonner';
 import { TooltipProvider } from '@/components/shadcn/tooltip';
 import { ConfirmProvider } from '@/providers/ConfirmProvider';
@@ -9,6 +9,12 @@ import { ThemeProvider } from '@/providers/ThemeProvider';
 
 const interFont = Inter({
     variable: '--font-inter',
+    display: 'swap',
+    subsets: ['latin']
+});
+
+const headingFont = DM_Sans({
+    variable: '--font-dm-sans',
     display: 'swap',
     subsets: ['latin']
 });
@@ -33,7 +39,7 @@ export const metadata = {
 
 export default function RootLayout({ children }) {
     return (
-        <html className={`${interFont.variable} ${monoFont.variable}`} lang="en" suppressHydrationWarning>
+        <html className={`${interFont.variable} ${headingFont.variable} ${monoFont.variable}`} lang="en" suppressHydrationWarning>
             <body className="font-sans">
                 <ThemeProvider attribute="class" defaultTheme="system" enableSystem disableTransitionOnChange>
                     <QueryProvider>

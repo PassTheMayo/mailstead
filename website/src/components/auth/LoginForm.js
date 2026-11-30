@@ -59,7 +59,7 @@ export default function LoginForm() {
                 <CardContent className="p-6">
                     <form onSubmit={formik.handleSubmit} className="flex flex-col gap-5">
                         <div>
-                            <h1 className="text-lg font-semibold tracking-tight">Sign in</h1>
+                            <h1 className="text-lg font-bold tracking-tight">Sign in</h1>
                             <p className="mt-1 text-sm text-muted-foreground">Administrators use their username. To read your email, use your email address.</p>
                         </div>
                         {

@@ -42,7 +42,7 @@ export default function ServerStep({ code, value, onBack, onNext }) {
     return (
         <form onSubmit={formik.handleSubmit} className="flex flex-col gap-6">
             <div>
-                <h2 className="text-xl font-semibold tracking-tight">Describe this server</h2>
+                <h2 className="text-xl font-bold tracking-tight">Describe this server</h2>
                 <p className="mt-1 text-sm text-muted-foreground">Other mail servers check these details before they trust your email. You add your domains in the next part, from the dashboard.</p>
             </div>
             <FormInput

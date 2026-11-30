@@ -33,7 +33,7 @@ export default function AdminStep({ value, onBack, onNext }) {
     return (
         <form onSubmit={formik.handleSubmit} className="flex flex-col gap-6">
             <div>
-                <h2 className="text-xl font-semibold tracking-tight">Create your administrator account</h2>
+                <h2 className="text-xl font-bold tracking-tight">Create your administrator account</h2>
                 <p className="mt-1 text-sm text-muted-foreground">You sign in to this dashboard with it. You can add more administrators later.</p>
             </div>
             <div className="grid gap-6 md:grid-cols-2">

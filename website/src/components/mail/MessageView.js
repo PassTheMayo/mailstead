@@ -162,7 +162,7 @@ export default function MessageView({ folders, onCompose }) {
             </div>
             <div className="min-h-0 flex-1 overflow-y-auto">
                 <article className="mx-auto flex max-w-4xl flex-col gap-5 p-4 md:p-6">
-                    <h1 className="text-xl font-semibold tracking-tight break-words">{message.subject || '(no subject)'}</h1>
+                    <h1 className="text-xl font-bold tracking-tight break-words">{message.subject || '(no subject)'}</h1>
                     <div className="flex items-start gap-3">
                         <UserAvatar name={displayName(message.from)} className="size-10" />
                         <div className="min-w-0 flex-1">

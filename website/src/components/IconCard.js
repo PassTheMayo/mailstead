@@ -20,7 +20,7 @@ export default function IconCard({
                         <Icon className="size-4.5" />
                     </div>
                     <div className="min-w-0">
-                        <CardTitle className="font-semibold tracking-tight">{title}</CardTitle>
+                        <CardTitle className="font-bold tracking-tight">{title}</CardTitle>
                         {
                             description
                                 ? <CardDescription>{description}</CardDescription>
