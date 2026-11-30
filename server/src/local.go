@@ -8,31 +8,7 @@ import (
 	"main/src/store"
 
 	"github.com/emersion/go-imap/v2"
-	"go.mongodb.org/mongo-driver/v2/bson"
 )
-
-// recipientMailbox finds the domain of an address and the mailbox its email goes to: the mailbox with that address, or
-// else the domain's catch-all mailbox. The domain is nil when the address is not on one of the server's domains; an
-// address on one without a mailbox has none to go to.
-func recipientMailbox(address string) (*database.DomainDocument, *database.MailboxDocument, error) {
-	domain, err := db.FindOneDomain(bson.M{"name": DomainOf(address)})
-
-	if err != nil || domain == nil {
-		return nil, nil, err
-	}
-
-	mailbox, err := db.FindOneMailbox(bson.M{"address": address})
-
-	if err != nil {
-		return domain, nil, err
-	}
-
-	if mailbox == nil && domain.CatchAllMailboxID != nil {
-		mailbox, err = db.FindOneMailbox(bson.M{"_id": *domain.CatchAllMailboxID})
-	}
-
-	return domain, mailbox, err
-}
 
 // deliverLocal stores an email in a mailbox's inbox, or in its Junk folder
 func deliverLocal(mailbox *database.MailboxDocument, raw []byte, junk bool, auth *database.MessageAuth) error {

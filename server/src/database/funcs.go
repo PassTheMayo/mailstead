@@ -383,6 +383,14 @@ func (c *MongoDB) FindManyMailboxes(filter bson.M, opts ...options.Lister[option
 	return findMany[MailboxDocument](c, CollectionMailboxes, filter, opts...)
 }
 
+func (c *MongoDB) FindOneAlias(filter bson.M) (*AliasDocument, error) {
+	return findOne[AliasDocument](c, CollectionAliases, filter)
+}
+
+func (c *MongoDB) FindManyAliases(filter bson.M, opts ...options.Lister[options.FindOptions]) ([]*AliasDocument, error) {
+	return findMany[AliasDocument](c, CollectionAliases, filter, opts...)
+}
+
 func (c *MongoDB) FindOneFolder(filter bson.M) (*FolderDocument, error) {
 	return findOne[FolderDocument](c, CollectionFolders, filter)
 }

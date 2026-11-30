@@ -9,6 +9,7 @@ import (
 	"io"
 	"log/slog"
 	"net"
+	"slices"
 	"strings"
 	"time"
 
@@ -23,8 +24,14 @@ import (
 	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-// maxRecipients is how many recipients one email can have
-const maxRecipients = 100
+const (
+	// maxRecipients is how many recipients one email can have
+	maxRecipients = 100
+
+	// maxHops is how many Received headers a received email can have before it is taken to be caught in a loop, such
+	// as between two servers forwarding to each other
+	maxHops = 50
+)
 
 var (
 	errAuthRequired = &smtp.SMTPError{Code: 530, EnhancedCode: smtp.EnhancedCode{5, 7, 0}, Message: "Authentication required"}
@@ -91,12 +98,16 @@ func fromAddress(header mail.Header) string {
 	return strings.ToLower(addresses[0].Address)
 }
 
-// inboundSession receives email for the server's mailboxes from other mail servers, on port 25
+// inboundSession receives email for the server's addresses from other mail servers, on port 25. It is stored in the
+// mailboxes its recipients lead to and forwarded to the addresses on other servers they lead to; returns are the
+// original senders of forwarded email that bounces were sent back for.
 type inboundSession struct {
 	conn       *smtp.Conn
 	from       string
 	recipients []string
 	mailboxes  map[string]*database.MailboxDocument
+	forwards   []forward
+	returns    []forward
 	domainIDs  map[string]bool
 }
 
@@ -105,13 +116,18 @@ func newInboundSession(conn *smtp.Conn) (smtp.Session, error) {
 		return nil, errTemporary
 	}
 
-	return &inboundSession{conn: conn, mailboxes: make(map[string]*database.MailboxDocument), domainIDs: make(map[string]bool)}, nil
+	session := &inboundSession{conn: conn}
+	session.Reset()
+
+	return session, nil
 }
 
 func (s *inboundSession) Reset() {
 	s.from = ""
 	s.recipients = nil
 	s.mailboxes = make(map[string]*database.MailboxDocument)
+	s.forwards = nil
+	s.returns = nil
 	s.domainIDs = make(map[string]bool)
 }
 
@@ -132,31 +148,62 @@ func (s *inboundSession) Rcpt(to string, opts *smtp.RcptOptions) error {
 		return errBadAddress
 	}
 
-	domain, mailbox, err := recipientMailbox(address)
+	route, err := routeRecipient(address)
 
 	if err != nil {
 		return errTemporary
 	}
 
-	if domain == nil {
+	if route.domain == nil {
 		logEvent(database.EventDocument{Direction: database.EventDirectionInbound, Status: database.EventStatusRejected, From: s.from, To: []string{address}, Remote: remoteIP(s.conn).String(), Detail: "Relay denied: the recipient is not on one of this server's domains"})
 
 		return errRelayDenied
 	}
 
-	if mailbox == nil {
+	// A bounce of an email this server forwarded comes to the SRS address it was sent from, and goes back to the
+	// email's original sender
+	if sender, ok := srsRewriter.Reverse(address, time.Now()); ok {
+		s.recipients = append(s.recipients, address)
+		s.returns = append(s.returns, forward{address: sender, domain: route.domain})
+		s.domainIDs[route.domain.ID] = true
+
+		return nil
+	}
+
+	if route.empty() {
 		logEvent(database.EventDocument{Direction: database.EventDirectionInbound, Status: database.EventStatusRejected, From: s.from, To: []string{address}, Remote: remoteIP(s.conn).String(), Detail: "The mailbox does not exist"})
 		db.IncrementStats(bson.M{"rejected": 1})
-		db.IncrementDomainStats(domain.ID, bson.M{"rejected": 1})
+		db.IncrementDomainStats(route.domain.ID, bson.M{"rejected": 1})
 
 		return errNoMailbox
 	}
 
 	s.recipients = append(s.recipients, address)
-	s.mailboxes[mailbox.ID] = mailbox
-	s.domainIDs[domain.ID] = true
+	s.domainIDs[route.domain.ID] = true
+
+	for _, mailbox := range route.mailboxes {
+		s.mailboxes[mailbox.ID] = mailbox
+	}
+
+	for _, f := range route.forwards {
+		if !slices.ContainsFunc(s.forwards, func(existing forward) bool { return existing.address == f.address }) {
+			s.forwards = append(s.forwards, f)
+		}
+	}
 
 	return nil
+}
+
+// reject logs a received email as rejected and counts it against the recipients' domains
+func (s *inboundSession) reject(event database.EventDocument, detail string) {
+	event.Status = database.EventStatusRejected
+	event.Detail = detail
+	logEvent(event)
+	db.IncrementStats(bson.M{"rejected": 1})
+
+	for domainID := range s.domainIDs {
+		db.IncrementDomainStats(domainID, bson.M{"rejected": 1})
+	}
 }
 
 func (s *inboundSession) Data(r io.Reader) error {
@@ -181,22 +228,28 @@ func (s *inboundSession) Data(r io.Reader) error {
 	defer cancel()
 
 	ip := remoteIP(s.conn)
+	event := database.EventDocument{Direction: database.EventDirectionInbound, From: firstNonEmpty(from, s.from), To: s.recipients, Subject: subject, Remote: ip.String()}
+
+	if len(header.Values("Received")) > maxHops {
+		s.reject(event, fmt.Sprintf("More than %d Received headers: the email may be caught in a forwarding loop", maxHops))
+
+		return &smtp.SMTPError{Code: 554, EnhancedCode: smtp.EnhancedCode{5, 4, 6}, Message: "Too many hops: the email may be caught in a forwarding loop"}
+	}
+
 	auth := inbound.Authenticate(ctx, net.DefaultResolver, ip, s.conn.Hostname(), s.from, fromDomain, raw)
 	reject, junk := auth.Verdict()
 
-	event := database.EventDocument{Direction: database.EventDirectionInbound, From: firstNonEmpty(from, s.from), To: s.recipients, Subject: subject, Remote: ip.String()}
-
 	if reject {
-		event.Status = database.EventStatusRejected
-		event.Detail = "Rejected by the DMARC policy of " + fromDomain
-		logEvent(event)
-		db.IncrementStats(bson.M{"rejected": 1})
-
-		for domainID := range s.domainIDs {
-			db.IncrementDomainStats(domainID, bson.M{"rejected": 1})
-		}
+		s.reject(event, "Rejected by the DMARC policy of "+fromDomain)
 
 		return &smtp.SMTPError{Code: 550, EnhancedCode: smtp.EnhancedCode{5, 7, 1}, Message: "Rejected by the sender domain's DMARC policy"}
+	}
+
+	// Junk is never forwarded, so email that would only be forwarded is refused instead, telling a genuine sender
+	if junk && len(s.mailboxes) < 1 && len(s.returns) < 1 {
+		s.reject(event, fmt.Sprintf("SPF %s, DKIM %s, DMARC %s; refused rather than forwarding junk", auth.SPF, auth.DKIM, auth.DMARC))
+
+		return &smtp.SMTPError{Code: 550, EnhancedCode: smtp.EnhancedCode{5, 7, 1}, Message: "The email failed the sender domain's authentication checks"}
 	}
 
 	recipient := ""
@@ -205,10 +258,12 @@ func (s *inboundSession) Data(r io.Reader) error {
 		recipient = s.recipients[0]
 	}
 
+	received := receivedHeader(s.conn, "ESMTP", recipient)
+
 	var prefix bytes.Buffer
 
 	prefix.WriteString("Return-Path: <" + s.from + ">\r\n")
-	prefix.WriteString(receivedHeader(s.conn, "ESMTP", recipient))
+	prefix.WriteString(received)
 	prefix.WriteString(auth.ResultsHeader(currentConfig().Hostname, s.from))
 
 	stored := append(prefix.Bytes(), raw...)
@@ -222,12 +277,44 @@ func (s *inboundSession) Data(r io.Reader) error {
 		}
 	}
 
+	// Forwarded copies carry this server's Received header, but not the Return-Path and Authentication-Results headers
+	// only meant for its own mailboxes
+	forwarded := append([]byte(received), raw...)
+
 	event.Status = database.EventStatusDelivered
 	event.Detail = fmt.Sprintf("SPF %s, DKIM %s, DMARC %s", auth.SPF, auth.DKIM, auth.DMARC)
 
 	if junk {
 		event.Status = database.EventStatusJunk
 		event.Detail += "; delivered to Junk"
+	}
+
+	if len(s.forwards) > 0 {
+		addresses := make([]string, len(s.forwards))
+
+		for i, f := range s.forwards {
+			addresses[i] = f.address
+		}
+
+		if junk {
+			event.Detail += "; not forwarded to " + strings.Join(addresses, ", ") + " as it is junk"
+		} else if err = forwardMessage(s.from, forwarded, subject, s.forwards); err != nil {
+			slog.Error("Could not forward a received email", slog.String("error", err.Error()))
+
+			return errTemporary
+		} else {
+			event.Detail += "; forwarded to " + strings.Join(addresses, ", ")
+		}
+	}
+
+	for _, r := range s.returns {
+		if err = returnBounce(r.domain, r.address, forwarded, subject); err != nil {
+			slog.Error("Could not return a bounce to its sender", slog.String("error", err.Error()))
+
+			return errTemporary
+		}
+
+		event.Detail += "; a bounce of a forwarded email, returned to " + r.address
 	}
 
 	logEvent(event)
@@ -331,13 +418,13 @@ func (s *submissionSession) Rcpt(to string, opts *smtp.RcptOptions) error {
 		return errBadAddress
 	}
 
-	domain, mailbox, err := recipientMailbox(address)
+	route, err := routeRecipient(address)
 
 	if err != nil {
 		return errTemporary
 	}
 
-	if domain != nil && mailbox == nil {
+	if route.domain != nil && route.empty() {
 		return errNoMailbox
 	}
 

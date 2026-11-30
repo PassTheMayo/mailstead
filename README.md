@@ -5,6 +5,7 @@ Mailstead is a complete mail server in a single program. You install one file, o
 - **Receive email** for any number of domains, with SPF, DKIM and DMARC checks on everything that arrives. Email that fails the sender's DMARC policy is rejected or put in Junk, as the policy asks.
 - **Send email** signed with DKIM, through a queue that retries for three days and tells the sender when something cannot be delivered.
 - **Mailboxes** such as `you@example.com` or `support@example.com`, each with its own password, and an optional catch-all mailbox per domain for addresses that don't exist.
+- **Aliases and forwarding**: extra addresses such as `sales@example.com` whose email goes to one or more mailboxes, and email forwarded on to addresses on other servers, from an alias or from a mailbox.
 - **Webmail** in the dashboard: read, search, file, reply to and forward email, with attachments. Mailbox owners can sign in to webmail with their email address.
 - **Any email app** over IMAP or POP3 for reading and SMTP for sending, on the standard ports with TLS.
 - **A REST API** for sending email from your own apps, with text, HTML and attachments.
@@ -103,6 +104,8 @@ Choose **Check Records**, or just wait: Mailstead checks domains still being set
 
 Then open the domain's **Mailboxes** tab and create the addresses you want. Under **Settings** you can choose a catch-all mailbox, which receives email to addresses of the domain that have no mailbox.
 
+For an address that doesn't need its own sign-in, create an alias on the **Aliases** tab instead. An alias sends its email on to the addresses you list: mailboxes and other aliases on this server, and addresses on other servers, which the email is forwarded to. To forward a mailbox's email somewhere else, such as a Gmail address, choose **Forwarding** in the mailbox's menu, and turn off **Keep a copy** if the mailbox shouldn't store it too.
+
 The **Settings** page in the sidebar runs the server-wide checks: whether the hostname points to the server, whether reverse DNS matches it, and whether outgoing connections to port 25 are blocked.
 
 ## Using email apps
@@ -160,6 +163,8 @@ Email to mailboxes on the server is delivered straight away; email to other serv
 
 **Receiving.** Port 25 only accepts email for addresses of your domains, rejecting everything else, so the server can't be used to relay spam. Email to an address without a mailbox is rejected, unless the domain has a catch-all mailbox. Each email's SPF, DKIM signatures and DMARC alignment are checked and recorded in an `Authentication-Results` header, which webmail shows above the email. When an email fails DMARC and its domain's policy is `reject`, it is refused; with `quarantine`, or when it fails SPF outright without passing DMARC, it goes to Junk.
 
+**Forwarding.** Email to an alias goes to every mailbox it leads to, following aliases of aliases, and each mailbox gets one copy even when several aliases lead to it. Email forwarded to other servers goes through the queue, signed with the forwarding domain's DKIM key. Its envelope sender is rewritten with SRS (the Sender Rewriting Scheme) to an address of the forwarding domain, such as `SRS0=…=example.org=alice@example.com`, so the receiving server's SPF check passes. Bounces sent to that address within 21 days are returned to the original sender, and so is the bounce Mailstead sends itself when a forwarded email can't be delivered. Email that would go to Junk is never forwarded; when it would only have been forwarded, it is refused instead. Email with more than 50 `Received` headers is refused, which stops two servers forwarding to each other from passing an email back and forth forever.
+
 **Sending.** Email sent from webmail, email apps or the API is signed with the domain's DKIM key and delivered straight to each recipient's mail servers, using TLS whenever they offer it. When a server can't be reached or answers with a temporary error, the email is tried again after 1, 5, 15 and 30 minutes, then 1, 2 and 4 hours, and every 4 hours after that, for up to three days. When delivery fails for good, the sender gets an email explaining why, if they have a mailbox here. Sent and failed emails stay on the Queue page for a week.
 
 **Storage.** Domains, mailboxes and email live in MongoDB, with each email's raw message in GridFS. The mail log keeps 30 days of entries.
@@ -173,6 +178,7 @@ Everything Mailstead keeps outside the database is in its data directory, `/etc/
 | `config.yml` | The configuration, written by the setup wizard and the Settings page |
 | `dkim/<domain>.pem` | Each domain's DKIM signing key |
 | `certs/` | TLS certificates from Let's Encrypt, its account key, and the self-signed certificate used until a real one is issued |
+| `srs.key` | The secret that the SRS addresses of forwarded email are signed with, created at the first start |
 | `setup-code` | The setup code, until the setup wizard is finished |
 
 `config.yml` looks like this, with every key and its default:
@@ -210,7 +216,7 @@ Environment variables override the file without changing it: `MAILSTEAD_HOSTNAME
 
 Run the install script again to upgrade; it replaces the binary and restarts the service. Your configuration and email are untouched.
 
-Back up two things: the database, with `mongodump --db mailstead`, and the data directory, `/etc/mailstead`, which holds the DKIM keys your DNS records publish. To move to a new server, restore both, install Mailstead, and update the A records and reverse DNS to the new address.
+Back up two things: the database, with `mongodump --db mailstead`, and the data directory, `/etc/mailstead`, which holds the DKIM keys your DNS records publish and the SRS key bounces of forwarded email are checked with. To move to a new server, restore both, install Mailstead, and update the A records and reverse DNS to the new address.
 
 ## Troubleshooting
 

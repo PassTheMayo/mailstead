@@ -30,40 +30,61 @@ type outgoing struct {
 }
 
 // sendMessage delivers an email to its recipients: straight into the mailboxes of recipients on this server, and
-// through the queue, signed with the domain's DKIM key, to everyone else. With saveSent, a copy goes to the sender's
-// Sent folder.
+// through the queue, signed with the domain's DKIM key, to everyone else. Recipients on this server whose aliases or
+// mailboxes forward to other servers get it there as it is, sent by its sender, since this server may send for the
+// sender's domain. With saveSent, a copy goes to the sender's Sent folder.
 func sendMessage(o *outgoing) error {
 	var remote []string
 
 	delivered := make(map[string]bool)
+	queued := make(map[string]bool)
+
+	addRemote := func(address string) {
+		if !queued[address] {
+			queued[address] = true
+			remote = append(remote, address)
+		}
+	}
 
 	for _, recipient := range o.recipients {
-		domain, mailbox, err := recipientMailbox(recipient)
+		route, err := routeRecipient(recipient)
 
 		if err != nil {
 			return err
 		}
 
-		if domain == nil {
-			remote = append(remote, recipient)
+		if route.domain == nil {
+			addRemote(recipient)
 
 			continue
 		}
 
-		if mailbox == nil || delivered[mailbox.ID] {
-			continue
+		for _, f := range route.forwards {
+			addRemote(f.address)
 		}
 
-		delivered[mailbox.ID] = true
+		for _, mailbox := range route.mailboxes {
+			if delivered[mailbox.ID] {
+				continue
+			}
 
-		if err = deliverLocal(mailbox, o.raw, false, nil); err != nil {
-			return err
+			delivered[mailbox.ID] = true
+
+			if err = deliverLocal(mailbox, o.raw, false, nil); err != nil {
+				return err
+			}
+
+			detail := "Delivered to a mailbox on this server"
+
+			if mailbox.Address != recipient {
+				detail = "Delivered to " + mailbox.Address + " on this server"
+			}
+
+			logEvent(database.EventDocument{Direction: database.EventDirectionOutbound, Status: database.EventStatusDelivered, From: o.from, To: []string{recipient}, Subject: o.subject, Remote: "local", Detail: detail})
+			db.IncrementStats(map[string]any{"sent": 1, "received": 1})
+			db.IncrementDomainStats(o.domain.ID, bson.M{"sent": 1})
+			db.IncrementDomainStats(route.domain.ID, bson.M{"received": 1})
 		}
-
-		logEvent(database.EventDocument{Direction: database.EventDirectionOutbound, Status: database.EventStatusDelivered, From: o.from, To: []string{recipient}, Subject: o.subject, Remote: "local", Detail: "Delivered to a mailbox on this server"})
-		db.IncrementStats(map[string]any{"sent": 1, "received": 1})
-		db.IncrementDomainStats(o.domain.ID, bson.M{"sent": 1})
-		db.IncrementDomainStats(domain.ID, bson.M{"received": 1})
 	}
 
 	if len(remote) > 0 {
@@ -175,7 +196,7 @@ func dkimKey(domain *database.DomainDocument) (crypto.Signer, error) {
 }
 
 // checkRecipients normalizes the recipients of an email sent from webmail or the API, and rejects addresses on this
-// server's domains that have no mailbox to go to
+// server's domains that lead nowhere
 func checkRecipients(lists ...[]string) ([]string, error) {
 	var recipients []string
 
@@ -197,13 +218,13 @@ func checkRecipients(lists ...[]string) ([]string, error) {
 				continue
 			}
 
-			domain, mailbox, err := recipientMailbox(address)
+			route, err := routeRecipient(address)
 
 			if err != nil {
 				return nil, err
 			}
 
-			if domain != nil && mailbox == nil {
+			if route.domain != nil && route.empty() {
 				return nil, userError(address + " does not exist on this server")
 			}
 

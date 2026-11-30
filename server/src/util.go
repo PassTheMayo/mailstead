@@ -169,6 +169,17 @@ func writeError(w http.ResponseWriter, status int, message string) {
 	writeJSON(w, status, map[string]string{"error": message})
 }
 
+// writeUserError responds with the message of a userError, and with an internal server error to any other error
+func writeUserError(w http.ResponseWriter, err error) {
+	if _, ok := err.(userError); ok {
+		writeError(w, http.StatusBadRequest, err.Error())
+
+		return
+	}
+
+	writeInternalServerError(w, err)
+}
+
 func writeInternalServerError(w http.ResponseWriter, err error) {
 	slog.Error("Failed to handle request", slog.String("error", err.Error()))
 

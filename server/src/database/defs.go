@@ -7,6 +7,7 @@ import (
 )
 
 const (
+	CollectionAliases     = "aliases"
 	CollectionAPIKeys     = "api_keys"
 	CollectionDomains     = "domains"
 	CollectionDomainStats = "domain_stats"
@@ -107,15 +108,34 @@ type CertificateStatus struct {
 
 // MailboxDocument is an email address that can sign in to receive and send email, from webmail, IMAP, POP3 or SMTP
 type MailboxDocument struct {
-	ID          string     `bson:"_id" json:"id"`
-	DomainID    string     `bson:"domainID" json:"domain_id"`
-	Address     string     `bson:"address" json:"address"`
-	Name        string     `bson:"name" json:"name"`
-	Password    string     `bson:"password" json:"-"`
-	ZoneID      *string    `bson:"zoneID" json:"zone_id"`
-	CreatedAt   time.Time  `bson:"createdAt" json:"created_at"`
-	UpdatedAt   time.Time  `bson:"updatedAt" json:"updated_at"`
-	LastLoginAt *time.Time `bson:"lastLoginAt" json:"last_login_at"`
+	ID          string      `bson:"_id" json:"id"`
+	DomainID    string      `bson:"domainID" json:"domain_id"`
+	Address     string      `bson:"address" json:"address"`
+	Name        string      `bson:"name" json:"name"`
+	Password    string      `bson:"password" json:"-"`
+	ZoneID      *string     `bson:"zoneID" json:"zone_id"`
+	Forwarding  *Forwarding `bson:"forwarding" json:"forwarding"`
+	CreatedAt   time.Time   `bson:"createdAt" json:"created_at"`
+	UpdatedAt   time.Time   `bson:"updatedAt" json:"updated_at"`
+	LastLoginAt *time.Time  `bson:"lastLoginAt" json:"last_login_at"`
+}
+
+// Forwarding sends a mailbox's incoming email on to other addresses, keeping a copy in the mailbox with KeepCopy. A
+// mailbox without addresses to forward to keeps its email as usual.
+type Forwarding struct {
+	Addresses []string `bson:"addresses" json:"addresses"`
+	KeepCopy  bool     `bson:"keepCopy" json:"keep_copy"`
+}
+
+// AliasDocument is an address of a domain without a mailbox of its own, whose email goes on to its destinations:
+// mailboxes and aliases on this server, and addresses on other servers, which it is forwarded to
+type AliasDocument struct {
+	ID           string    `bson:"_id" json:"id"`
+	DomainID     string    `bson:"domainID" json:"domain_id"`
+	Address      string    `bson:"address" json:"address"`
+	Destinations []string  `bson:"destinations" json:"destinations"`
+	CreatedAt    time.Time `bson:"createdAt" json:"created_at"`
+	UpdatedAt    time.Time `bson:"updatedAt" json:"updated_at"`
 }
 
 // ZoneDocument is a set of addresses a domain's email can be sent from, such as one kept for marketing email so that a

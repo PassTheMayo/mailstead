@@ -167,9 +167,30 @@ func deliverQueueItem(item *database.QueueDocument) {
 	bounce(item, err.Error())
 }
 
-// bounce tells the sender, when they have a mailbox here, that an email could not be delivered
+// bounce tells the sender that an email could not be delivered: a sender with a mailbox here, or the original sender
+// of a forwarded email, whose address its SRS sender stands for
 func bounce(item *database.QueueDocument, reason string) {
 	if len(item.From) < 1 {
+		return
+	}
+
+	if sender, ok := srsRewriter.Reverse(item.From, time.Now()); ok {
+		domain, err := db.FindOneDomain(bson.M{"_id": item.DomainID})
+
+		if err != nil || domain == nil {
+			return
+		}
+
+		raw, err := bounceMessage(item, sender, reason)
+
+		if err == nil {
+			err = returnBounce(domain, sender, raw, "Undelivered: "+item.Subject)
+		}
+
+		if err != nil {
+			slog.Error("Could not return a bounce to its sender", slog.String("sender", sender), slog.String("error", err.Error()))
+		}
+
 		return
 	}
 
@@ -179,6 +200,19 @@ func bounce(item *database.QueueDocument, reason string) {
 		return
 	}
 
+	raw, err := bounceMessage(item, mailbox.Address, reason)
+
+	if err == nil {
+		err = deliverLocal(mailbox, raw, false, nil)
+	}
+
+	if err != nil {
+		slog.Error("Could not deliver a bounce", slog.String("mailbox", mailbox.Address), slog.String("error", err.Error()))
+	}
+}
+
+// bounceMessage is the email telling a sender why a queued email could not be delivered, with its headers attached
+func bounceMessage(item *database.QueueDocument, to, reason string) ([]byte, error) {
 	hostname := currentConfig().Hostname
 
 	text := fmt.Sprintf(
@@ -188,7 +222,7 @@ func bounce(item *database.QueueDocument, reason string) {
 
 	compose := &message.Compose{
 		From:    database.Address{Name: "Mail Delivery System", Address: "mailer-daemon@" + hostname},
-		To:      []database.Address{{Address: mailbox.Address}},
+		To:      []database.Address{{Address: to}},
 		Subject: "Undelivered: " + item.Subject,
 		Text:    text,
 	}
@@ -205,13 +239,7 @@ func bounce(item *database.QueueDocument, reason string) {
 
 	raw, _, err := message.Build(compose)
 
-	if err == nil {
-		err = deliverLocal(mailbox, raw, false, nil)
-	}
-
-	if err != nil {
-		slog.Error("Could not deliver a bounce", slog.String("mailbox", mailbox.Address), slog.String("error", err.Error()))
-	}
+	return raw, err
 }
 
 // purgeQueue removes sent and failed emails from the queue once they are old, with their data

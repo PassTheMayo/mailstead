@@ -23,6 +23,7 @@ import (
 	"main/src/config"
 	"main/src/database"
 	"main/src/dnscheck"
+	"main/src/srs"
 	"main/src/store"
 )
 
@@ -46,6 +47,7 @@ var (
 
 	mailStore   *store.Store
 	certManager *certs.Manager
+	srsRewriter *srs.Rewriter
 	resolver    = dnscheck.NewResolver()
 	services    = &serviceRegistry{statuses: make(map[string]*serviceStatus)}
 	httpServer  *http.Server
@@ -179,7 +181,14 @@ func startServer() error {
 		return fmt.Errorf("could not prepare TLS certificates: %w", err)
 	}
 
+	rewriter, err := srs.Load(srsKeyFile())
+
+	if err != nil {
+		return fmt.Errorf("could not prepare the SRS key for forwarding email: %w", err)
+	}
+
 	certManager = manager
+	srsRewriter = rewriter
 	mailStore = store.New(db)
 
 	loadCertificates()
@@ -248,6 +257,11 @@ func setupCodeFile() string {
 
 func dkimKeyFile(domain string) string {
 	return filepath.Join(dataDir, "dkim", domain+".pem")
+}
+
+// srsKeyFile holds the secret that the SRS addresses of forwarded email are signed with
+func srsKeyFile() string {
+	return filepath.Join(dataDir, "srs.key")
 }
 
 func listenAddress(port uint16) string {
