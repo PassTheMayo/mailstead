@@ -115,6 +115,12 @@ func handlePostAPISend(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if ip := clientIP(r); !allowsIP(key.AllowedIPs, ip) {
+		writeError(w, http.StatusForbidden, "This API key cannot be used from "+ip.String())
+
+		return
+	}
+
 	domain, err := db.FindOneDomain(bson.M{"_id": key.DomainID})
 
 	if err != nil || domain == nil {

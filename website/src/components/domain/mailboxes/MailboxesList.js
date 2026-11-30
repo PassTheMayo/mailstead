@@ -1,6 +1,6 @@
 'use client';
 
-import { EllipsisIcon, ForwardIcon, InboxIcon, KeyRoundIcon, MailIcon, PlusIcon, Trash2Icon } from 'lucide-react';
+import { EllipsisIcon, ForwardIcon, InboxIcon, KeyRoundIcon, MailIcon, NetworkIcon, PlusIcon, Trash2Icon } from 'lucide-react';
 import Link from 'next/link';
 import { useState } from 'react';
 import { toast } from 'sonner';
@@ -10,6 +10,7 @@ import Timestamp from '@/components/Timestamp';
 import CreateMailboxDialog from '@/components/domain/mailboxes/CreateMailboxDialog';
 import EditMailboxDialog from '@/components/domain/mailboxes/EditMailboxDialog';
 import MailboxForwardingDialog from '@/components/domain/mailboxes/MailboxForwardingDialog';
+import MailboxSMTPAccessDialog from '@/components/domain/mailboxes/MailboxSMTPAccessDialog';
 import { Button } from '@/components/shadcn/button';
 import { Card, CardContent } from '@/components/shadcn/card';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/shadcn/dropdown-menu';
@@ -30,6 +31,7 @@ export default function MailboxesList() {
     const [creating, setCreating] = useState(false);
     const [editing, setEditing] = useState(null);
     const [forwarding, setForwarding] = useState(null);
+    const [smtpAccess, setSMTPAccess] = useState(null);
     const mailboxes = useQuery({ queryKey: ['domains', id, 'mailboxes'], throwOnError: true });
     const zones = useQuery({ queryKey: ['domains', id, 'zones'], throwOnError: false });
     const zoneList = zones.data?.zones ?? [];
@@ -103,6 +105,14 @@ export default function MailboxesList() {
                                                                 </div>
                                                                 : null
                                                         }
+                                                        {
+                                                            mailbox.smtp_allowed_ips?.length > 0
+                                                                ? <div className="mt-0.5 flex items-center gap-1 text-xs text-muted-foreground">
+                                                                    <NetworkIcon className="size-3 shrink-0" />
+                                                                    <span className="truncate">SMTP only from {mailbox.smtp_allowed_ips.join(', ')}</span>
+                                                                </div>
+                                                                : null
+                                                        }
                                                     </TableCell>
                                                     <TableCell className="text-right tabular-nums">{mailbox.messages.toLocaleString()}</TableCell>
                                                     <TableCell className="hidden text-right tabular-nums md:table-cell">{formatBytes(mailbox.size)}</TableCell>
@@ -137,6 +147,10 @@ export default function MailboxesList() {
                                                                 <DropdownMenuItem onClick={() => setForwarding(mailbox)}>
                                                                     <ForwardIcon />
                                                                     Forwarding
+                                                                </DropdownMenuItem>
+                                                                <DropdownMenuItem onClick={() => setSMTPAccess(mailbox)}>
+                                                                    <NetworkIcon />
+                                                                    SMTP Access
                                                                 </DropdownMenuItem>
                                                                 <DropdownMenuSeparator />
                                                                 <DropdownMenuItem variant="destructive" onClick={() => remove(mailbox)}>
@@ -176,6 +190,7 @@ export default function MailboxesList() {
             <CreateMailboxDialog zones={zoneList} open={creating} onOpenChange={setCreating} />
             <EditMailboxDialog mailbox={editing} zones={zoneList} onOpenChange={(open) => !open && setEditing(null)} />
             <MailboxForwardingDialog mailbox={forwarding} onOpenChange={(open) => !open && setForwarding(null)} />
+            <MailboxSMTPAccessDialog mailbox={smtpAccess} onOpenChange={(open) => !open && setSMTPAccess(null)} />
         </Card>
     );
 }

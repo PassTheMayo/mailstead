@@ -50,6 +50,7 @@ func router() http.Handler {
 
 	mux.HandleFunc("GET /api/domains/{id}/api-keys", withAdmin(handleGetAPIKeys))
 	mux.HandleFunc("POST /api/domains/{id}/api-keys", withAdmin(handlePostAPIKeys))
+	mux.HandleFunc("PATCH /api/api-keys/{id}", withAdmin(handlePatchAPIKey))
 	mux.HandleFunc("DELETE /api/api-keys/{id}", withAdmin(handleDeleteAPIKey))
 
 	mux.HandleFunc("GET /api/domains/{id}/zones", withAdmin(handleGetZones))

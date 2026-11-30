@@ -121,15 +121,17 @@ Every mailbox works in Outlook, Apple Mail, Thunderbird, phone mail apps and any
 | POP3 (downloading) | `mail.example.com` | 995 SSL/TLS, or 110 STARTTLS |
 | SMTP (sending) | `mail.example.com` | 465 SSL/TLS, or 587 STARTTLS |
 
-The username is the full email address and the password is the mailbox's password. Sending needs authentication, with the same details.
+The username is the full email address and the password is the mailbox's password. Sending needs authentication, with the same details. Signing in is only possible over an encrypted connection, and ten wrong passwords from one address block it for fifteen minutes, across webmail, IMAP, POP3 and SMTP.
 
-With the `autoconfig` and `autodiscover` records in place, most people never see these settings: Thunderbird, Outlook and many other apps only ask for the email address and password, and look up the rest from the server. Thunderbird and apps that work like it read `https://autoconfig.example.com/mail/config-v1.1.xml` (Mozilla's autoconfig format), and Outlook posts to `https://autodiscover.example.com/autodiscover/autodiscover.xml` (Microsoft's Autodiscover). Both name the server and ports above, with SSL/TLS ports preferred over STARTTLS. Ports turned off in `config.yml` are left out. The **Email app settings** card on the Setup page shows whether each lookup works, which needs its record found and its certificate issued. For a domain that is already verified, choose **Check Records** after adding the records. Signing in is only possible over an encrypted connection, and ten wrong passwords from one address block it for fifteen minutes, across webmail, IMAP, POP3 and SMTP.
+A mailbox that only one app or server sends with, such as a website's contact form, can be limited to signing in to SMTP from that machine's addresses: choose **SMTP Access** in the mailbox's menu and list the IPv4 and IPv6 addresses, or CIDR ranges such as `203.0.113.0/24`, it may send from. A sign-in from anywhere else fails just like a wrong password, so it gives nothing away about the password, and counts towards the same limit; the server log (`journalctl -u mailstead`) records why. Webmail, IMAP and POP3 are not limited.
+
+With the `autoconfig` and `autodiscover` records in place, most people never see these settings: Thunderbird, Outlook and many other apps only ask for the email address and password, and look up the rest from the server. Thunderbird and apps that work like it read `https://autoconfig.example.com/mail/config-v1.1.xml` (Mozilla's autoconfig format), and Outlook posts to `https://autodiscover.example.com/autodiscover/autodiscover.xml` (Microsoft's Autodiscover). Both name the server and ports above, with SSL/TLS ports preferred over STARTTLS. Ports turned off in `config.yml` are left out. The **Email app settings** card on the Setup page shows whether each lookup works, which needs its record found and its certificate issued. For a domain that is already verified, choose **Check Records** after adding the records.
 
 IMAP supports folders (including nested ones), flags, search, `IDLE` for instant new-mail notifications, `MOVE` and `UIDPLUS`. Changes made anywhere, in webmail or another app, show up in every connected app.
 
 ## Sending with the REST API
 
-Create an API key on the domain's **API keys** tab. A key can send from any address of its domain, and is only shown once, when it is created.
+Create an API key on the domain's **API keys** tab. A key can send from any address of its domain, and is only shown once, when it is created. To limit where a key can be used from, list the IPv4 and IPv6 addresses, or CIDR ranges such as `203.0.113.0/24`, of the servers that use it, when creating it or later with **Edit or Limit Addresses** in its menu. The limit applies to both the REST API and SMTP. Mailstead goes by the address each connection comes from, so behind a reverse proxy, list the proxy's address.
 
 ```sh
 curl -X POST https://mail.example.com/api/v1/send \
@@ -162,7 +164,7 @@ A successful request answers `202 Accepted`:
 { "message_id": "1f3a…@example.com", "recipients": ["someone@example.org"] }
 ```
 
-Email to mailboxes on the server is delivered straight away; email to other servers goes through the queue, where you can follow it on the **Queue** page. Errors answer with a 4xx status and a message saying what to fix, such as `{ "error": "from: this API key can only send from addresses at example.com" }`. A request may be up to the maximum message size (25 MB by default) once the attachments are encoded.
+Email to mailboxes on the server is delivered straight away; email to other servers goes through the queue, where you can follow it on the **Queue** page. Errors answer with a 4xx status and a message saying what to fix, such as `{ "error": "from: this API key can only send from addresses at example.com" }`. A key used from an address it does not allow answers `403 Forbidden`. A request may be up to the maximum message size (25 MB by default) once the attachments are encoded.
 
 ## Sending from apps over SMTP
 
@@ -175,7 +177,7 @@ Apps that send through an SMTP server, rather than an API, can sign in as the do
 | Password | One of the domain's API keys |
 | From address | Any address at the domain, such as `alerts@example.com` or `billing@example.com` |
 
-The domain's **API keys** tab shows these settings. Both the envelope sender and the `From` header must be addresses of the key's domain. Wrong keys count towards the same sign-in limit as wrong passwords.
+The domain's **API keys** tab shows these settings. Both the envelope sender and the `From` header must be addresses of the key's domain. Wrong keys count towards the same sign-in limit as wrong passwords. A key used from an address it does not allow is refused with `535 5.7.1 This API key cannot be used from` and the address.
 
 To receive replies to those addresses without creating a mailbox for each, choose a catch-all mailbox under the domain's **Settings**: a single `support@example.com` mailbox then gets email to `alerts@`, `billing@` and every other address that has no mailbox or alias of its own.
 

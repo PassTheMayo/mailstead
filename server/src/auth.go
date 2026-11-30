@@ -2,6 +2,7 @@ package main
 
 import (
 	"errors"
+	"log/slog"
 	"net"
 	"net/http"
 	"net/url"
@@ -34,6 +35,7 @@ const (
 var (
 	errTooManyAttempts   = errors.New("too many failed sign-ins, try again later")
 	errInvalidCredential = errors.New("invalid credentials")
+	errAddressNotAllowed = errors.New("the API key cannot be used from this address")
 
 	limiter = &signInLimiter{failures: make(map[string]*signInFailures)}
 )
@@ -130,8 +132,19 @@ func validateName(firstName, lastName string) error {
 	return nil
 }
 
-// authenticateMailbox checks a mailbox's address and password, for webmail, SMTP, IMAP and POP3
+// authenticateMailbox checks a mailbox's address and password, for webmail, IMAP and POP3
 func authenticateMailbox(ip net.IP, address, password string) (*database.MailboxDocument, error) {
+	return signInMailbox(ip, address, password, false)
+}
+
+// authenticateSMTPMailbox checks a mailbox's address and password for sending email over SMTP, which the mailbox may
+// only allow from some addresses. Signing in from any other address fails just like a wrong password, so it cannot be
+// used to find out whether a password is right.
+func authenticateSMTPMailbox(ip net.IP, address, password string) (*database.MailboxDocument, error) {
+	return signInMailbox(ip, address, password, true)
+}
+
+func signInMailbox(ip net.IP, address, password string, smtp bool) (*database.MailboxDocument, error) {
 	if limiter.blocked(ip) {
 		return nil, errTooManyAttempts
 	}
@@ -148,6 +161,13 @@ func authenticateMailbox(ip net.IP, address, password string) (*database.Mailbox
 		return nil, errInvalidCredential
 	}
 
+	if smtp && !allowsIP(mailbox.SMTPAllowedIPs, ip) {
+		slog.Warn("Refused an SMTP sign-in from an address the mailbox does not allow", slog.String("mailbox", mailbox.Address), slog.String("ip", ip.String()))
+		limiter.fail(ip)
+
+		return nil, errInvalidCredential
+	}
+
 	now := time.Now()
 
 	if mailbox.LastLoginAt == nil || now.Sub(*mailbox.LastLoginAt) > time.Minute {
@@ -158,7 +178,8 @@ func authenticateMailbox(ip net.IP, address, password string) (*database.Mailbox
 }
 
 // authenticateDomain checks a domain's name and one of its API keys, which apps sign in to SMTP with to send from any
-// address of the domain
+// address of the domain. A key used from an address it does not allow returns errAddressNotAllowed; keys cannot be
+// guessed, so saying so gives nothing away.
 func authenticateDomain(ip net.IP, name, secret string) (*database.DomainDocument, *database.APIKeyDocument, error) {
 	if limiter.blocked(ip) {
 		return nil, nil, errTooManyAttempts
@@ -182,6 +203,10 @@ func authenticateDomain(ip net.IP, name, secret string) (*database.DomainDocumen
 		limiter.fail(ip)
 
 		return nil, nil, errInvalidCredential
+	}
+
+	if !allowsIP(key.AllowedIPs, ip) {
+		return nil, nil, errAddressNotAllowed
 	}
 
 	return domain, key, nil

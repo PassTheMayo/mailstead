@@ -1,13 +1,15 @@
 'use client';
 
-import { KeyRoundIcon, PlusIcon, Trash2Icon } from 'lucide-react';
+import { EllipsisIcon, KeyRoundIcon, NetworkIcon, PencilIcon, PlusIcon, Trash2Icon } from 'lucide-react';
 import { useState } from 'react';
 import { toast } from 'sonner';
 import IconCard from '@/components/IconCard';
 import TableContainer from '@/components/TableContainer';
 import Timestamp from '@/components/Timestamp';
 import CreateAPIKeyDialog from '@/components/domain/api-keys/CreateAPIKeyDialog';
+import EditAPIKeyDialog from '@/components/domain/api-keys/EditAPIKeyDialog';
 import { Button } from '@/components/shadcn/button';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/shadcn/dropdown-menu';
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '@/components/shadcn/empty';
 import { Skeleton } from '@/components/shadcn/skeleton';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/shadcn/table';
@@ -21,6 +23,7 @@ export default function APIKeysList() {
     const confirm = useConfirm();
     const queryClient = useQueryClient();
     const [creating, setCreating] = useState(false);
+    const [editing, setEditing] = useState(null);
     const keys = useQuery({ queryKey: ['domains', id, 'api-keys'], throwOnError: true });
 
     const remove = async (key) => {
@@ -74,7 +77,17 @@ export default function APIKeysList() {
                                     {
                                         keys.data.map((key) => (
                                             <TableRow key={key.id}>
-                                                <TableCell className="font-medium">{key.name}</TableCell>
+                                                <TableCell>
+                                                    <div className="font-medium">{key.name}</div>
+                                                    {
+                                                        key.allowed_ips?.length > 0
+                                                            ? <div className="mt-0.5 flex items-center gap-1 text-xs text-muted-foreground">
+                                                                <NetworkIcon className="size-3 shrink-0" />
+                                                                <span className="truncate">Only from {key.allowed_ips.join(', ')}</span>
+                                                            </div>
+                                                            : null
+                                                    }
+                                                </TableCell>
                                                 <TableCell className="font-mono text-xs text-muted-foreground">{key.prefix}…</TableCell>
                                                 <TableCell className="hidden text-muted-foreground md:table-cell">
                                                     <Timestamp date={key.created_at} />
@@ -83,9 +96,24 @@ export default function APIKeysList() {
                                                     <Timestamp date={key.last_used_at} />
                                                 </TableCell>
                                                 <TableCell>
-                                                    <Button variant="ghost" size="icon-sm" aria-label={`Delete the ${key.name} key`} onClick={() => remove(key)}>
-                                                        <Trash2Icon />
-                                                    </Button>
+                                                    <DropdownMenu>
+                                                        <DropdownMenuTrigger asChild>
+                                                            <Button variant="ghost" size="icon-sm" aria-label={`Actions for the ${key.name} key`}>
+                                                                <EllipsisIcon />
+                                                            </Button>
+                                                        </DropdownMenuTrigger>
+                                                        <DropdownMenuContent align="end">
+                                                            <DropdownMenuItem onClick={() => setEditing(key)}>
+                                                                <PencilIcon />
+                                                                Edit or Limit Addresses
+                                                            </DropdownMenuItem>
+                                                            <DropdownMenuSeparator />
+                                                            <DropdownMenuItem variant="destructive" onClick={() => remove(key)}>
+                                                                <Trash2Icon />
+                                                                Delete Key
+                                                            </DropdownMenuItem>
+                                                        </DropdownMenuContent>
+                                                    </DropdownMenu>
                                                 </TableCell>
                                             </TableRow>
                                         ))
@@ -101,6 +129,7 @@ export default function APIKeysList() {
                         </Empty>
             }
             <CreateAPIKeyDialog open={creating} onOpenChange={setCreating} />
+            <EditAPIKeyDialog apiKey={editing} onOpenChange={(open) => !open && setEditing(null)} />
         </IconCard>
     );
 }

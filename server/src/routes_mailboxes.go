@@ -187,8 +187,8 @@ func handlePatchMailbox(w http.ResponseWriter, r *http.Request, user *database.U
 		return
 	}
 
-	// A missing field is left as it is; an empty zone_id sends from the server's own addresses, and forwarding without
-	// addresses turns forwarding off
+	// A missing field is left as it is; an empty zone_id sends from the server's own addresses, forwarding without
+	// addresses turns forwarding off, and empty smtp_allowed_ips allow SMTP sign-ins from any address
 	var body struct {
 		Name       *string `json:"name"`
 		Password   *string `json:"password"`
@@ -197,6 +197,7 @@ func handlePatchMailbox(w http.ResponseWriter, r *http.Request, user *database.U
 			Addresses []string `json:"addresses"`
 			KeepCopy  bool     `json:"keep_copy"`
 		} `json:"forwarding"`
+		SMTPAllowedIPs *[]string `json:"smtp_allowed_ips"`
 	}
 
 	if err = readJSON(r, &body); err != nil {
@@ -246,6 +247,16 @@ func handlePatchMailbox(w http.ResponseWriter, r *http.Request, user *database.U
 		}
 
 		update["forwarding"] = mailbox.Forwarding
+	}
+
+	if body.SMTPAllowedIPs != nil {
+		if mailbox.SMTPAllowedIPs, err = normalizeAllowedIPs(*body.SMTPAllowedIPs); err != nil {
+			writeUserError(w, err)
+
+			return
+		}
+
+		update["smtpAllowedIPs"] = mailbox.SMTPAllowedIPs
 	}
 
 	if body.Password != nil {

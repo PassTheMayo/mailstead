@@ -375,6 +375,10 @@ func (s *submissionSession) Auth(mechanism string) (sasl.Server, error) {
 		if !strings.Contains(username, "@") {
 			domain, key, err := authenticateDomain(remoteIP(s.conn), username, password)
 
+			if errors.Is(err, errAddressNotAllowed) {
+				return &smtp.SMTPError{Code: 535, EnhancedCode: smtp.EnhancedCode{5, 7, 1}, Message: "This API key cannot be used from " + remoteIP(s.conn).String()}
+			}
+
 			if err != nil {
 				return &smtp.SMTPError{Code: 535, EnhancedCode: smtp.EnhancedCode{5, 7, 8}, Message: "Invalid credentials"}
 			}
@@ -385,7 +389,7 @@ func (s *submissionSession) Auth(mechanism string) (sasl.Server, error) {
 			return nil
 		}
 
-		mailbox, err := authenticateMailbox(remoteIP(s.conn), username, password)
+		mailbox, err := authenticateSMTPMailbox(remoteIP(s.conn), username, password)
 
 		if err != nil {
 			return &smtp.SMTPError{Code: 535, EnhancedCode: smtp.EnhancedCode{5, 7, 8}, Message: "Invalid credentials"}

@@ -113,18 +113,20 @@ type CertificateStatus struct {
 	UpdatedAt *time.Time `bson:"updatedAt" json:"updated_at"`
 }
 
-// MailboxDocument is an email address that can sign in to receive and send email, from webmail, IMAP, POP3 or SMTP
+// MailboxDocument is an email address that can sign in to receive and send email, from webmail, IMAP, POP3 or SMTP.
+// SMTPAllowedIPs are the addresses and CIDR ranges it may sign in to SMTP from, to send email; empty allows any.
 type MailboxDocument struct {
-	ID          string      `bson:"_id" json:"id"`
-	DomainID    string      `bson:"domainID" json:"domain_id"`
-	Address     string      `bson:"address" json:"address"`
-	Name        string      `bson:"name" json:"name"`
-	Password    string      `bson:"password" json:"-"`
-	ZoneID      *string     `bson:"zoneID" json:"zone_id"`
-	Forwarding  *Forwarding `bson:"forwarding" json:"forwarding"`
-	CreatedAt   time.Time   `bson:"createdAt" json:"created_at"`
-	UpdatedAt   time.Time   `bson:"updatedAt" json:"updated_at"`
-	LastLoginAt *time.Time  `bson:"lastLoginAt" json:"last_login_at"`
+	ID             string      `bson:"_id" json:"id"`
+	DomainID       string      `bson:"domainID" json:"domain_id"`
+	Address        string      `bson:"address" json:"address"`
+	Name           string      `bson:"name" json:"name"`
+	Password       string      `bson:"password" json:"-"`
+	ZoneID         *string     `bson:"zoneID" json:"zone_id"`
+	Forwarding     *Forwarding `bson:"forwarding" json:"forwarding"`
+	SMTPAllowedIPs []string    `bson:"smtpAllowedIPs" json:"smtp_allowed_ips"`
+	CreatedAt      time.Time   `bson:"createdAt" json:"created_at"`
+	UpdatedAt      time.Time   `bson:"updatedAt" json:"updated_at"`
+	LastLoginAt    *time.Time  `bson:"lastLoginAt" json:"last_login_at"`
 }
 
 // Forwarding sends a mailbox's incoming email on to other addresses, keeping a copy in the mailbox with KeepCopy. A
@@ -258,14 +260,15 @@ type DomainStatsDocument struct {
 	Bounced  int64  `bson:"bounced" json:"bounced"`
 }
 
-// APIKeyDocument is a key for sending email through the REST API from any address of its domain. Only the SHA-256
-// hash of the key is kept.
+// APIKeyDocument is a key for sending email through the REST API or SMTP from any address of its domain. Only the
+// SHA-256 hash of the key is kept. AllowedIPs are the addresses and CIDR ranges it may be used from; empty allows any.
 type APIKeyDocument struct {
 	ID         string     `bson:"_id" json:"id"`
 	DomainID   string     `bson:"domainID" json:"domain_id"`
 	Name       string     `bson:"name" json:"name"`
 	KeyHash    string     `bson:"keyHash" json:"-"`
 	Prefix     string     `bson:"prefix" json:"prefix"`
+	AllowedIPs []string   `bson:"allowedIPs" json:"allowed_ips"`
 	CreatedAt  time.Time  `bson:"createdAt" json:"created_at"`
 	LastUsedAt *time.Time `bson:"lastUsedAt" json:"last_used_at"`
 }
