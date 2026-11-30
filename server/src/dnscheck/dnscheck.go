@@ -384,8 +384,10 @@ func checkSPF(ctx context.Context, resolver *net.Resolver, senders []sender, dom
 		return database.DNSRecordResult{Status: StatusFail, Found: found, Message: "A domain must have only one SPF record. Merge them into one."}
 	}
 
+	lookups := spfResolver{Resolver: resolver, domain: domain, txt: txt}
+
 	for _, sender := range senders {
-		result, _ := spf.CheckHostWithSender(net.ParseIP(sender.address), sender.hostname, "postmaster@"+domain, spf.WithContext(ctx), spf.WithResolver(resolver))
+		result, _ := spf.CheckHostWithSender(net.ParseIP(sender.address), sender.hostname, "postmaster@"+domain, spf.WithContext(ctx), spf.WithResolver(lookups))
 
 		if result != spf.Pass {
 			return database.DNSRecordResult{Status: StatusFail, Found: found, Message: fmt.Sprintf("The SPF record does not allow %s (%s) to send email (result: %s).", sender.description, sender.address, result)}
