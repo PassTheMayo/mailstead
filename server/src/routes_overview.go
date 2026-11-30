@@ -63,6 +63,16 @@ func handleGetOverview(w http.ResponseWriter, r *http.Request, user *database.Us
 		counts["storage"] = storage[0].Size
 	}
 
+	unread, err := mailStore.UnreadInboxes()
+
+	if err != nil {
+		writeInternalServerError(w, err)
+
+		return
+	}
+
+	counts["unread"] = unread
+
 	stats, err := recentStats()
 
 	if err != nil {

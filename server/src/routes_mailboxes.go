@@ -122,7 +122,7 @@ func handlePostMailboxes(w http.ResponseWriter, r *http.Request, user *database.
 
 	address := localPart + "@" + domain.Name
 
-	existing, err := db.FindOneMailbox(bson.M{"address": address})
+	taken, err := addressTaken(address)
 
 	if err != nil {
 		writeInternalServerError(w, err)
@@ -130,7 +130,7 @@ func handlePostMailboxes(w http.ResponseWriter, r *http.Request, user *database.
 		return
 	}
 
-	if existing != nil {
+	if taken {
 		writeError(w, http.StatusConflict, address+" already exists")
 
 		return
@@ -187,11 +187,16 @@ func handlePatchMailbox(w http.ResponseWriter, r *http.Request, user *database.U
 		return
 	}
 
-	// A missing field is left as it is; an empty zone_id sends from the server's own addresses
+	// A missing field is left as it is; an empty zone_id sends from the server's own addresses, and forwarding without
+	// addresses turns forwarding off
 	var body struct {
-		Name     *string `json:"name"`
-		Password *string `json:"password"`
-		ZoneID   *string `json:"zone_id"`
+		Name       *string `json:"name"`
+		Password   *string `json:"password"`
+		ZoneID     *string `json:"zone_id"`
+		Forwarding *struct {
+			Addresses []string `json:"addresses"`
+			KeepCopy  bool     `json:"keep_copy"`
+		} `json:"forwarding"`
 	}
 
 	if err = readJSON(r, &body); err != nil {
@@ -225,6 +230,24 @@ func handlePatchMailbox(w http.ResponseWriter, r *http.Request, user *database.U
 		mailbox.ZoneID = zoneID
 	}
 
+	if body.Forwarding != nil {
+		addresses, err := normalizeDestinations(body.Forwarding.Addresses, mailbox.Address)
+
+		if err != nil {
+			writeUserError(w, err)
+
+			return
+		}
+
+		mailbox.Forwarding = nil
+
+		if len(addresses) > 0 {
+			mailbox.Forwarding = &database.Forwarding{Addresses: addresses, KeepCopy: body.Forwarding.KeepCopy}
+		}
+
+		update["forwarding"] = mailbox.Forwarding
+	}
+
 	if body.Password != nil {
 		if err = validatePassword(*body.Password); err != nil {
 			writeError(w, http.StatusBadRequest, err.Error())
@@ -250,6 +273,21 @@ func handlePatchMailbox(w http.ResponseWriter, r *http.Request, user *database.U
 		writeInternalServerError(w, err)
 
 		return
+	}
+
+	// The mailbox's email not yet delivered, including failed email that may be tried again, leaves from its new zone
+	// too. Queued email is matched by its sender, which is the mailbox's address for everything the mailbox sends.
+	if body.ZoneID != nil {
+		filter := bson.M{
+			"from":   mailbox.Address,
+			"status": bson.M{"$in": bson.A{database.QueueStatusQueued, database.QueueStatusSending, database.QueueStatusFailed}},
+		}
+
+		if err = db.UpdateMany(database.CollectionQueue, filter, bson.M{"$set": bson.M{"zoneID": mailbox.ZoneID}}); err != nil {
+			writeInternalServerError(w, err)
+
+			return
+		}
 	}
 
 	if body.Name != nil {

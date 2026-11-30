@@ -218,7 +218,7 @@ func hourlyMaintenance() {
 	}
 }
 
-// deleteDomain deletes a domain with its mailboxes, their email, its API keys, DKIM key and certificate
+// deleteDomain deletes a domain with its mailboxes, their email, its aliases, API keys, DKIM key and certificate
 func deleteDomain(domain *database.DomainDocument) error {
 	mailboxes, err := db.FindManyMailboxes(bson.M{"domainID": domain.ID})
 
@@ -228,6 +228,18 @@ func deleteDomain(domain *database.DomainDocument) error {
 
 	for _, mailbox := range mailboxes {
 		if err = deleteMailbox(mailbox); err != nil {
+			return err
+		}
+	}
+
+	aliases, err := db.FindManyAliases(bson.M{"domainID": domain.ID})
+
+	if err != nil {
+		return err
+	}
+
+	for _, alias := range aliases {
+		if err = deleteAlias(alias); err != nil {
 			return err
 		}
 	}
@@ -258,9 +270,14 @@ func deleteDomain(domain *database.DomainDocument) error {
 	return nil
 }
 
-// deleteMailbox deletes a mailbox with its email and sessions, and stops any domain sending unknown addresses to it
+// deleteMailbox deletes a mailbox with its email and sessions, and stops any domain sending unknown addresses to it and
+// any alias or mailbox sending email on to it
 func deleteMailbox(mailbox *database.MailboxDocument) error {
 	if err := mailStore.DeleteMailbox(mailbox.ID); err != nil {
+		return err
+	}
+
+	if err := forgetAddress(mailbox.Address); err != nil {
 		return err
 	}
 
@@ -275,4 +292,24 @@ func deleteMailbox(mailbox *database.MailboxDocument) error {
 	_, err := db.DeleteOne(database.CollectionMailboxes, bson.M{"_id": mailbox.ID})
 
 	return err
+}
+
+// deleteAlias deletes an alias, and stops any alias or mailbox sending email on to it
+func deleteAlias(alias *database.AliasDocument) error {
+	if err := forgetAddress(alias.Address); err != nil {
+		return err
+	}
+
+	_, err := db.DeleteOne(database.CollectionAliases, bson.M{"_id": alias.ID})
+
+	return err
+}
+
+// forgetAddress removes an address that is going away from the aliases and mailboxes sending email on to it
+func forgetAddress(address string) error {
+	if err := db.UpdateMany(database.CollectionAliases, bson.M{"destinations": address}, bson.M{"$pull": bson.M{"destinations": address}}); err != nil {
+		return err
+	}
+
+	return db.UpdateMany(database.CollectionMailboxes, bson.M{"forwarding.addresses": address}, bson.M{"$pull": bson.M{"forwarding.addresses": address}})
 }

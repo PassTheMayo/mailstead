@@ -7,6 +7,7 @@ import { usePathname, useSearchParams } from 'next/navigation';
 import { Suspense, useState } from 'react';
 import Logo from '@/components/Logo';
 import NavigationIndicator from '@/components/NavigationIndicator';
+import UpdateNotice from '@/components/layout/UpdateNotice';
 import UserMenu from '@/components/layout/UserMenu';
 import { Sidebar, SidebarContent, SidebarFooter, SidebarGroup, SidebarGroupContent, SidebarGroupLabel, SidebarHeader, SidebarMenu, SidebarMenuBadge, SidebarMenuButton, SidebarMenuItem, SidebarMenuSub, SidebarMenuSubButton, SidebarMenuSubItem, SidebarRail } from '@/components/shadcn/sidebar';
 import useNavigationIndicator from '@/hooks/useNavigationIndicator';
@@ -18,11 +19,11 @@ import { useQuery } from '@tanstack/react-query';
 const navigation = [
     { title: 'Overview', href: '/', icon: LayoutDashboardIcon },
     { title: 'Domains', href: '/domains', icon: GlobeIcon, active: ['/domains', '/domain'] },
-    { title: 'Webmail', href: '/mail', icon: InboxIcon }
+    { title: 'Webmail', href: '/mail', icon: InboxIcon, badge: 'unread' }
 ];
 
 const operations = [
-    { title: 'Queue', href: '/queue', icon: SendIcon },
+    { title: 'Queue', href: '/queue', icon: SendIcon, badge: 'failed' },
     { title: 'Mail log', href: '/logs', icon: ScrollTextIcon },
     { title: 'Settings', href: '/settings', icon: SettingsIcon }
 ];
@@ -37,7 +38,13 @@ const ACTIVE_CLEAR_CLASS_NAME = 'data-active:bg-transparent data-active:hover:bg
 
 const GROUP_LABEL_CLASS_NAME = 'gap-3 px-2.5 text-sidebar-foreground/50 after:h-px after:flex-1 after:bg-sidebar-border';
 
-const BADGE_CLASS_NAME = 'top-2! mr-1 h-5 min-w-5 justify-center rounded-full bg-destructive px-1.5 text-[11px] font-semibold text-white! shadow-sm';
+// An item's badge shows the overview count it names, colored by what the count means
+const BADGE_CLASS_NAME = 'top-2! mr-1 h-5 min-w-5 justify-center rounded-full px-1.5 text-[11px] font-semibold shadow-sm';
+
+const BADGE_COLOR_CLASS_NAMES = {
+    unread: 'bg-primary text-primary-foreground!',
+    failed: 'bg-destructive text-white!'
+};
 
 function isActive(pathname, item) {
     const prefixes = item.active ?? [item.href];
@@ -80,6 +87,7 @@ export default function AppSidebar() {
 
     const renderItem = (item) => {
         const active = isActive(pathname, item);
+        const badge = item.badge ? overview.data?.counts[item.badge] : null;
 
         return (
             <SidebarMenuItem key={item.href}>
@@ -95,8 +103,8 @@ export default function AppSidebar() {
                     </Link>
                 </SidebarMenuButton>
                 {
-                    item.href === '/queue' && overview.data?.counts.failed > 0
-                        ? <SidebarMenuBadge className={BADGE_CLASS_NAME}>{overview.data.counts.failed.toLocaleString()}</SidebarMenuBadge>
+                    badge > 0
+                        ? <SidebarMenuBadge className={cn(BADGE_CLASS_NAME, BADGE_COLOR_CLASS_NAMES[item.badge])}>{badge.toLocaleString()}</SidebarMenuBadge>
                         : null
                 }
                 {
@@ -135,6 +143,7 @@ export default function AppSidebar() {
                 </SidebarGroup>
             </SidebarContent>
             <SidebarFooter>
+                <UpdateNotice />
                 <SidebarMenu>
                     <SidebarMenuItem>
                         <UserMenu name={userName(session.data?.user)} detail="Administrator" />

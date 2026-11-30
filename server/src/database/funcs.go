@@ -6,6 +6,10 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
+	"fmt"
+	"log/slog"
+	"slices"
+	"strings"
 	"time"
 
 	"go.mongodb.org/mongo-driver/v2/bson"
@@ -18,6 +22,12 @@ const (
 
 	// dataTimeout is longer than queryTimeout, since message data can be tens of megabytes
 	dataTimeout = time.Minute
+
+	// migrationTimeout is how long one migration can take, which may go through every stored message
+	migrationTimeout = time.Hour
+
+	// schemaID is the ID of the SchemaDocument
+	schemaID = "schema"
 )
 
 type MongoDB struct {
@@ -383,6 +393,14 @@ func (c *MongoDB) FindManyMailboxes(filter bson.M, opts ...options.Lister[option
 	return findMany[MailboxDocument](c, CollectionMailboxes, filter, opts...)
 }
 
+func (c *MongoDB) FindOneAlias(filter bson.M) (*AliasDocument, error) {
+	return findOne[AliasDocument](c, CollectionAliases, filter)
+}
+
+func (c *MongoDB) FindManyAliases(filter bson.M, opts ...options.Lister[options.FindOptions]) ([]*AliasDocument, error) {
+	return findMany[AliasDocument](c, CollectionAliases, filter, opts...)
+}
+
 func (c *MongoDB) FindOneFolder(filter bson.M) (*FolderDocument, error) {
 	return findOne[FolderDocument](c, CollectionFolders, filter)
 }
@@ -460,6 +478,123 @@ func (c *MongoDB) EnsureIndexes() error {
 	}
 
 	return nil
+}
+
+// Migrate brings the database to the latest schema version by running the Migrations it has not had, in order. A new,
+// empty database is recorded at the latest version straight away. A database a newer version of Mailstead has already
+// migrated is refused, since this version could misread or damage data in a layout it does not know.
+func (c *MongoDB) Migrate(appVersion string) error {
+	if err := validateMigrations(Migrations); err != nil {
+		return err
+	}
+
+	latest := len(Migrations)
+	schema, err := findOne[SchemaDocument](c, CollectionSchema, bson.M{"_id": schemaID})
+
+	if err != nil {
+		return err
+	}
+
+	current := 0
+
+	if schema != nil {
+		current = schema.Version
+	} else {
+		empty, err := c.isEmpty()
+
+		if err != nil {
+			return err
+		}
+
+		// Nothing is stored in a new database yet, so it already has the latest layout
+		if empty {
+			current = latest
+		}
+	}
+
+	if current > latest {
+		return fmt.Errorf("Mailstead %s moved this database to schema version %d, but this version only knows up to %d: install %s or later again, or restore the backup taken before upgrading", schema.AppVersion, current, latest, schema.AppVersion)
+	}
+
+	if schema != nil && current == latest {
+		return nil
+	}
+
+	for _, migration := range Migrations[current:] {
+		slog.Info("Migrating the database", slog.Int("version", migration.Version), slog.String("migration", migration.Description))
+
+		ctx, cancel := context.WithTimeout(context.Background(), migrationTimeout)
+		err = migration.Up(ctx, c.database)
+		cancel()
+
+		if err != nil {
+			return fmt.Errorf("migration %d (%s) failed: %w", migration.Version, migration.Description, err)
+		}
+
+		if err = c.setSchemaVersion(migration.Version-1, migration.Version, appVersion); err != nil {
+			return err
+		}
+	}
+
+	if current == latest {
+		return c.setSchemaVersion(latest, latest, appVersion)
+	}
+
+	slog.Info("The database is migrated", slog.Int("version", latest))
+
+	return nil
+}
+
+// validateMigrations checks that migrations are numbered 1, 2, 3 and so on, each with a description and a function
+func validateMigrations(migrations []Migration) error {
+	for i, migration := range migrations {
+		if migration.Version != i+1 {
+			return fmt.Errorf("migration %d is numbered %d, but migrations must be numbered 1, 2, 3 and so on", i+1, migration.Version)
+		}
+
+		if len(migration.Description) < 1 || migration.Up == nil {
+			return fmt.Errorf("migration %d needs a description and an Up function", migration.Version)
+		}
+	}
+
+	return nil
+}
+
+// setSchemaVersion records that the database moved from schema version from to version to, failing when it is not at
+// from anymore, such as when another Mailstead using the same database migrated it at the same time. A database
+// without a SchemaDocument is at version 0, or new.
+func (c *MongoDB) setSchemaVersion(from, to int, appVersion string) error {
+	ctx, cancel := context.WithTimeout(context.Background(), queryTimeout)
+
+	defer cancel()
+
+	_, err := c.database.Collection(CollectionSchema).UpdateOne(
+		ctx,
+		bson.M{"_id": schemaID, "version": from},
+		bson.M{"$set": bson.M{"version": to, "appVersion": appVersion, "updatedAt": time.Now()}},
+		options.UpdateOne().SetUpsert(true),
+	)
+
+	if mongo.IsDuplicateKeyError(err) {
+		return fmt.Errorf("the database's schema version changed while migrating it from %d to %d: is another Mailstead using the same database?", from, to)
+	}
+
+	return err
+}
+
+// isEmpty tells whether the database has no collections yet, as when it is new
+func (c *MongoDB) isEmpty() (bool, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), queryTimeout)
+
+	defer cancel()
+
+	names, err := c.database.ListCollectionNames(ctx, bson.M{})
+
+	if err != nil {
+		return false, err
+	}
+
+	return !slices.ContainsFunc(names, func(name string) bool { return !strings.HasPrefix(name, "system.") }), nil
 }
 
 func (c *MongoDB) Close() error {

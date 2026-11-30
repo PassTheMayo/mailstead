@@ -1,7 +1,8 @@
 # Variables
 VERSION ?= dev
+REPOSITORY ?= PassTheMayo/mailstead
 BINARY := bin/mailstead
-LDFLAGS := -s -w -X main.version=$(VERSION)
+LDFLAGS := -s -w -X main.version=$(VERSION) -X main.repository=$(REPOSITORY)
 PLATFORMS := linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64
 
 .PHONY: build website server release run clean

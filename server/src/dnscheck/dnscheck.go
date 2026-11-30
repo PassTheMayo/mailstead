@@ -66,6 +66,10 @@ type sender struct {
 func senders(server Server, zones []*database.ZoneDocument) []sender {
 	result := []sender{{description: "this server", address: server.IPv4, hostname: server.Hostname}}
 
+	if len(server.IPv6) > 0 {
+		result = append(result, sender{description: "this server", address: server.IPv6, hostname: server.Hostname})
+	}
+
 	for _, zone := range zones {
 		for _, address := range []string{zone.IPv4, zone.IPv6} {
 			if len(address) > 0 {
@@ -77,11 +81,12 @@ func senders(server Server, zones []*database.ZoneDocument) []sender {
 	return result
 }
 
-// spfValue is the SPF record a domain needs: its MX host, which is this server, and each other address its zones send
-// from
+// spfValue is the SPF record a domain needs: its MX host, which covers this server's IPv4 address through the required
+// A record, and each other address its email is sent from. The server's IPv6 address is listed, as its AAAA record,
+// which would let the MX host cover it too, is optional.
 func spfValue(server Server, zones []*database.ZoneDocument) string {
 	mechanisms := []string{"v=spf1", "mx"}
-	added := map[string]bool{server.IPv4: true, server.IPv6: true}
+	added := map[string]bool{server.IPv4: true}
 
 	for _, sender := range senders(server, zones) {
 		if added[sender.address] {

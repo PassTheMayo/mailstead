@@ -5,9 +5,10 @@ Mailstead is a complete mail server in a single program. You install one file, o
 - **Receive email** for any number of domains, with SPF, DKIM and DMARC checks on everything that arrives. Email that fails the sender's DMARC policy is rejected or put in Junk, as the policy asks.
 - **Send email** signed with DKIM, through a queue that retries for three days and tells the sender when something cannot be delivered.
 - **Mailboxes** such as `you@example.com` or `support@example.com`, each with its own password, and an optional catch-all mailbox per domain for addresses that don't exist.
+- **Aliases and forwarding**: extra addresses such as `sales@example.com` whose email goes to one or more mailboxes, and email forwarded on to addresses on other servers, from an alias or from a mailbox.
 - **Webmail** in the dashboard: read, search, file, reply to and forward email, with attachments. Mailbox owners can sign in to webmail with their email address.
 - **Any email app** over IMAP or POP3 for reading and SMTP for sending, on the standard ports with TLS.
-- **A REST API** for sending email from your own apps, with text, HTML and attachments.
+- **A REST API and SMTP for apps**: API keys let your own apps send from any address of a domain, such as `alerts@` or `billing@`, without a mailbox for each.
 - **A mail log and queue** that show every email in and out, and why anything was rejected or deferred.
 
 ## Contents
@@ -17,6 +18,7 @@ Mailstead is a complete mail server in a single program. You install one file, o
 - [Setting up a domain](#setting-up-a-domain)
 - [Using email apps](#using-email-apps)
 - [Sending with the REST API](#sending-with-the-rest-api)
+- [Sending from apps over SMTP](#sending-from-apps-over-smtp)
 - [How email is handled](#how-email-is-handled)
 - [Configuration](#configuration)
 - [Upgrading and backups](#upgrading-and-backups)
@@ -40,10 +42,10 @@ Nothing else may be listening on the mail ports. Debian ships Exim and some dist
 On the server, run:
 
 ```sh
-curl -fsSL https://github.com/OWNER/mailstead/releases/latest/download/install.sh | sudo sh
+curl -fsSL https://github.com/PassTheMayo/mailstead/releases/latest/download/install.sh | sudo sh
 ```
 
-The script downloads the right build for your server, creates a `mailstead` system user, installs a systemd service that starts Mailstead at boot, and prints the address to open and the **setup code** to enter. It is safe to run again: on a server that already has Mailstead it upgrades the program and restarts it.
+The script downloads the right build for your server, creates a `mailstead` system user, installs a systemd service that starts Mailstead at boot, sets up [upgrades from the dashboard](#upgrading-and-backups), and prints the address to open and the **setup code** to enter. It is safe to run again: on a server that already has Mailstead it upgrades the program and restarts it.
 
 Open the address it prints (`http://<your server's IP>/`) and follow the setup wizard:
 
@@ -55,7 +57,7 @@ Open the address it prints (`http://<your server's IP>/`) and follow the setup w
 
 ### By hand
 
-Download the binary for your platform from the releases page, or [build it](#building) yourself, then run it as root (it needs the ports below 1024 and writes to `/etc/mailstead`):
+Download the binary for your platform from the [releases page](https://github.com/PassTheMayo/mailstead/releases), or [build it](#building) yourself, then run it as root (it needs the ports below 1024 and writes to `/etc/mailstead`):
 
 ```sh
 sudo ./mailstead
@@ -93,15 +95,17 @@ In the dashboard, open **Domains** and choose **Add Domain**. Enter the domain y
 | A | `mail.example.com` | the server's IPv4 address | The name of your domain's mail server, which other servers and email apps connect to |
 | AAAA | `mail.example.com` | the server's IPv6 address | Only when the server has IPv6 set up |
 | MX | `example.com` | `mail.example.com`, priority 10 | Tells other servers to deliver your email here |
-| TXT | `example.com` | `v=spf1 mx -all` | SPF: only your mail server may send your email |
+| TXT | `example.com` | `v=spf1 mx -all`, plus `ip6:` and the server's IPv6 address when it has one | SPF: only your mail server may send your email |
 | TXT | `mailstead._domainkey.example.com` | `v=DKIM1; k=rsa; p=…` | DKIM: the key your email is signed with |
 | TXT | `_dmarc.example.com` | `v=DMARC1; p=quarantine; adkim=r; aspf=r` | DMARC: what receivers should do with email that fails SPF and DKIM (recommended) |
 
-The domain's page has copy buttons for every name and value. Most DNS providers want names relative to the domain (`mail`, `@`, `mailstead._domainkey`, `_dmarc`); the page shows both forms. If you already have an SPF record, keep a single one and add `mx` to it rather than creating a second.
+The domain's page has copy buttons for every name and value. Most DNS providers want names relative to the domain (`mail`, `@`, `mailstead._domainkey`, `_dmarc`); the page shows both forms. If you already have an SPF record, keep a single one and add `mx` and any `ip4:` or `ip6:` entries the page lists to it rather than creating a second.
 
 Choose **Check Records**, or just wait: Mailstead checks domains still being set up every five minutes. It asks public DNS resolvers, so new records show up as soon as your DNS provider publishes them. Once every required record is found, the domain is verified and Mailstead gets a TLS certificate for `mail.example.com` from Let's Encrypt, which it renews by itself. Let's Encrypt connects to port 80 to check the domain, so that port must be reachable.
 
 Then open the domain's **Mailboxes** tab and create the addresses you want. Under **Settings** you can choose a catch-all mailbox, which receives email to addresses of the domain that have no mailbox.
+
+For an address that doesn't need its own sign-in, create an alias on the **Aliases** tab instead. An alias sends its email on to the addresses you list: mailboxes and other aliases on this server, and addresses on other servers, which the email is forwarded to. To forward a mailbox's email somewhere else, such as a Gmail address, choose **Forwarding** in the mailbox's menu, and turn off **Keep a copy** if the mailbox shouldn't store it too.
 
 The **Settings** page in the sidebar runs the server-wide checks: whether the hostname points to the server, whether reverse DNS matches it, and whether outgoing connections to port 25 are blocked.
 
@@ -156,9 +160,26 @@ A successful request answers `202 Accepted`:
 
 Email to mailboxes on the server is delivered straight away; email to other servers goes through the queue, where you can follow it on the **Queue** page. Errors answer with a 4xx status and a message saying what to fix, such as `{ "error": "from: this API key can only send from addresses at example.com" }`. A request may be up to the maximum message size (25 MB by default) once the attachments are encoded.
 
+## Sending from apps over SMTP
+
+Apps that send through an SMTP server, rather than an API, can sign in as the domain with an API key and send from any address of it, whether or not it has a mailbox:
+
+| Setting | Value |
+| --- | --- |
+| Server | `mail.example.com`, port 465 (SSL/TLS) or 587 (STARTTLS) |
+| Username | The domain's name, such as `example.com` |
+| Password | One of the domain's API keys |
+| From address | Any address at the domain, such as `alerts@example.com` or `billing@example.com` |
+
+The domain's **API keys** tab shows these settings. Both the envelope sender and the `From` header must be addresses of the key's domain. Wrong keys count towards the same sign-in limit as wrong passwords.
+
+To receive replies to those addresses without creating a mailbox for each, choose a catch-all mailbox under the domain's **Settings**: a single `support@example.com` mailbox then gets email to `alerts@`, `billing@` and every other address that has no mailbox or alias of its own.
+
 ## How email is handled
 
 **Receiving.** Port 25 only accepts email for addresses of your domains, rejecting everything else, so the server can't be used to relay spam. Email to an address without a mailbox is rejected, unless the domain has a catch-all mailbox. Each email's SPF, DKIM signatures and DMARC alignment are checked and recorded in an `Authentication-Results` header, which webmail shows above the email. When an email fails DMARC and its domain's policy is `reject`, it is refused; with `quarantine`, or when it fails SPF outright without passing DMARC, it goes to Junk.
+
+**Forwarding.** Email to an alias goes to every mailbox it leads to, following aliases of aliases, and each mailbox gets one copy even when several aliases lead to it. Email forwarded to other servers goes through the queue, signed with the forwarding domain's DKIM key. Its envelope sender is rewritten with SRS (the Sender Rewriting Scheme) to an address of the forwarding domain, such as `SRS0=…=example.org=alice@example.com`, so the receiving server's SPF check passes. Bounces sent to that address within 21 days are returned to the original sender, and so is the bounce Mailstead sends itself when a forwarded email can't be delivered. Email that would go to Junk is never forwarded; when it would only have been forwarded, it is refused instead. Email with more than 50 `Received` headers is refused, which stops two servers forwarding to each other from passing an email back and forth forever.
 
 **Sending.** Email sent from webmail, email apps or the API is signed with the domain's DKIM key and delivered straight to each recipient's mail servers, using TLS whenever they offer it. When a server can't be reached or answers with a temporary error, the email is tried again after 1, 5, 15 and 30 minutes, then 1, 2 and 4 hours, and every 4 hours after that, for up to three days. When delivery fails for good, the sender gets an email explaining why, if they have a mailbox here. Sent and failed emails stay on the Queue page for a week.
 
@@ -173,7 +194,9 @@ Everything Mailstead keeps outside the database is in its data directory, `/etc/
 | `config.yml` | The configuration, written by the setup wizard and the Settings page |
 | `dkim/<domain>.pem` | Each domain's DKIM signing key |
 | `certs/` | TLS certificates from Let's Encrypt, its account key, and the self-signed certificate used until a real one is issued |
+| `srs.key` | The secret that the SRS addresses of forwarded email are signed with, created at the first start |
 | `setup-code` | The setup code, until the setup wizard is finished |
+| `upgrade-request`, `upgrade-status` | An upgrade asked for from the dashboard, and how it is going, while it runs or after it failed |
 
 `config.yml` looks like this, with every key and its default:
 
@@ -200,6 +223,7 @@ acme:
     email: ""                 # optional; Let's Encrypt may send certificate notices here
     directory_url: https://acme-v02.api.letsencrypt.org/directory
 dkim_selector: mailstead      # the selector of new domains' DKIM keys
+check_for_updates: true       # look for new releases on GitHub at start and every 12 hours
 ```
 
 The hostname, addresses and certificate email can be changed on the Settings page. Restart Mailstead after editing the file by hand (`sudo systemctl restart mailstead`).
@@ -208,9 +232,13 @@ Environment variables override the file without changing it: `MAILSTEAD_HOSTNAME
 
 ## Upgrading and backups
 
-Run the install script again to upgrade; it replaces the binary and restarts the service. Your configuration and email are untouched.
+Mailstead looks for a new release on GitHub when it starts and every 12 hours after. When there is one, it says so in its log, and the dashboard sidebar shows it with a link to what's new. On a server set up with the install script, the sidebar's **Upgrade** button installs it: the service, which runs unprivileged, asks systemd to start `mailstead-upgrade.service` as root, which downloads the release, checks it against the SHA-256 checksums GitHub lists for its files, and installs it with the release's own install script, restarting Mailstead. The page reloads once the new version is running. The upgrade logs to `journalctl -u mailstead-upgrade`. To turn the checks off, set `check_for_updates: false` in `config.yml`.
 
-Back up two things: the database, with `mongodump --db mailstead`, and the data directory, `/etc/mailstead`, which holds the DKIM keys your DNS records publish. To move to a new server, restore both, install Mailstead, and update the A records and reverse DNS to the new address.
+You can also run the install script again to upgrade; it replaces the binary and restarts the service. Either way, your configuration and email are kept. When a new version stores data differently, it updates the database the first time it starts, before the mail services start, and logs each step (`journalctl -u mailstead`).
+
+Back up before upgrading, as below. Once a version has updated the database, older versions refuse to start on it rather than misread data in a layout they don't know. To go back, restore the backup taken before the upgrade, or install the newer version again.
+
+Back up two things: the database, with `mongodump --db mailstead`, and the data directory, `/etc/mailstead`, which holds the DKIM keys your DNS records publish and the SRS key bounces of forwarded email are checked with. To move to a new server, restore both, install Mailstead, and update the A records and reverse DNS to the new address.
 
 ## Troubleshooting
 
@@ -254,7 +282,7 @@ Open http://localhost:3000 and complete the setup wizard with the setup code fro
 
 ### Building
 
-`make build` at the repository root builds the website, copies it into the server and builds `bin/mailstead` for your platform. `make release VERSION=v1.0.0` builds it for Linux, macOS and Windows on amd64 and arm64 (Windows on amd64 only).
+`make build` at the repository root builds the website, copies it into the server and builds `bin/mailstead` for your platform. `make release VERSION=v1.0.0` builds it for Linux, macOS and Windows on amd64 and arm64 (Windows on amd64 only). The builds look for new releases in `PassTheMayo/mailstead`; a fork sets its own with `REPOSITORY=owner/name`, which the release workflow does for you.
 
 Before sending changes, run the same checks as CI:
 
@@ -263,4 +291,8 @@ cd website && npm run lint && npm run knip && npm run build
 cd server && go vet ./... && go test ./...
 ```
 
-Pushing a tag such as `v1.0.0` runs the release workflow, which publishes the binaries and the install script, with this repository filled in, as a GitHub release.
+Pushing a tag such as `v1.0.0` runs the release workflow, which publishes the binaries and the install script as a GitHub release.
+
+### Changing stored data
+
+Fields that are new, and whose empty value keeps the old behavior, need nothing more: documents saved by older versions simply don't have them. To rename a field, change its type or meaning, or change an index's options, add a migration to [`server/src/database/migrations.go`](server/src/database/migrations.go), which explains how to write one. Mailstead runs the migrations a database hasn't had yet when it starts, and records its schema version in the `schema` collection.

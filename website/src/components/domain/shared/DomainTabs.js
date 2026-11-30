@@ -6,6 +6,7 @@ import useDomain from '@/hooks/useDomain';
 const tabs = [
     { text: 'Overview', path: '/domain' },
     { text: 'Mailboxes', path: '/domain/mailboxes' },
+    { text: 'Aliases', path: '/domain/aliases' },
     { text: 'Zones', path: '/domain/zones' },
     { text: 'API keys', path: '/domain/api-keys' },
     { text: 'Setup', path: '/domain/setup' },

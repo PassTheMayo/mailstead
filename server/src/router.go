@@ -44,6 +44,11 @@ func router() http.Handler {
 	mux.HandleFunc("PATCH /api/mailboxes/{id}", withAdmin(handlePatchMailbox))
 	mux.HandleFunc("DELETE /api/mailboxes/{id}", withAdmin(handleDeleteMailbox))
 
+	mux.HandleFunc("GET /api/domains/{id}/aliases", withAdmin(handleGetAliases))
+	mux.HandleFunc("POST /api/domains/{id}/aliases", withAdmin(handlePostAliases))
+	mux.HandleFunc("PATCH /api/aliases/{id}", withAdmin(handlePatchAlias))
+	mux.HandleFunc("DELETE /api/aliases/{id}", withAdmin(handleDeleteAlias))
+
 	mux.HandleFunc("GET /api/domains/{id}/api-keys", withAdmin(handleGetAPIKeys))
 	mux.HandleFunc("POST /api/domains/{id}/api-keys", withAdmin(handlePostAPIKeys))
 	mux.HandleFunc("DELETE /api/api-keys/{id}", withAdmin(handleDeleteAPIKey))
@@ -63,6 +68,9 @@ func router() http.Handler {
 	mux.HandleFunc("PATCH /api/settings", withAdmin(handlePatchSettings))
 	mux.HandleFunc("POST /api/settings/checks", withAdmin(handlePostSettingsChecks))
 	mux.HandleFunc("POST /api/settings/certificate", withAdmin(handlePostSettingsCertificate))
+
+	mux.HandleFunc("GET /api/updates", withAdmin(handleGetUpdates))
+	mux.HandleFunc("POST /api/updates/upgrade", withAdmin(handlePostUpgrade))
 
 	mux.HandleFunc("GET /api/users", withAdmin(handleGetUsers))
 	mux.HandleFunc("POST /api/users", withAdmin(handlePostUsers))

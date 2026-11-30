@@ -23,6 +23,7 @@ import (
 	"main/src/config"
 	"main/src/database"
 	"main/src/dnscheck"
+	"main/src/srs"
 	"main/src/store"
 )
 
@@ -46,6 +47,7 @@ var (
 
 	mailStore   *store.Store
 	certManager *certs.Manager
+	srsRewriter *srs.Rewriter
 	resolver    = dnscheck.NewResolver()
 	services    = &serviceRegistry{statuses: make(map[string]*serviceStatus)}
 	httpServer  *http.Server
@@ -55,6 +57,7 @@ var (
 func main() {
 	flag.StringVar(&dataDir, "dir", defaultDataDir(), "the directory holding the configuration, TLS certificates and DKIM keys")
 	showVersion := flag.Bool("version", false, "print the version and exit")
+	upgradeMode := flag.Bool("upgrade", false, "install the latest release and restart Mailstead; run as root by mailstead-upgrade.service")
 
 	flag.Parse()
 
@@ -69,6 +72,10 @@ func main() {
 	}
 
 	slog.SetDefault(slog.New(slog.NewTextHandler(os.Stdout, &slog.HandlerOptions{Level: slog.LevelInfo})))
+
+	if *upgradeMode {
+		os.Exit(runUpgrade())
+	}
 
 	if err := os.MkdirAll(dataDir, 0o750); err != nil {
 		slog.Error("Could not create the data directory; run Mailstead as root or give it a directory it can write to with -dir", slog.String("dir", dataDir), slog.String("error", err.Error()))
@@ -164,6 +171,10 @@ func start() error {
 		return fmt.Errorf("could not connect to MongoDB: %w", err)
 	}
 
+	if err := db.Migrate(version); err != nil {
+		return fmt.Errorf("could not migrate the database: %w", err)
+	}
+
 	return startServer()
 }
 
@@ -179,7 +190,14 @@ func startServer() error {
 		return fmt.Errorf("could not prepare TLS certificates: %w", err)
 	}
 
+	rewriter, err := srs.Load(srsKeyFile())
+
+	if err != nil {
+		return fmt.Errorf("could not prepare the SRS key for forwarding email: %w", err)
+	}
+
 	certManager = manager
+	srsRewriter = rewriter
 	mailStore = store.New(db)
 
 	loadCertificates()
@@ -188,6 +206,7 @@ func startServer() error {
 
 	go runQueue()
 	go runMaintenance()
+	go runUpdateChecks()
 
 	ready.Store(true)
 
@@ -248,6 +267,21 @@ func setupCodeFile() string {
 
 func dkimKeyFile(domain string) string {
 	return filepath.Join(dataDir, "dkim", domain+".pem")
+}
+
+// srsKeyFile holds the secret that the SRS addresses of forwarded email are signed with
+func srsKeyFile() string {
+	return filepath.Join(dataDir, "srs.key")
+}
+
+// upgradeRequestFile is written by the web interface to ask for an upgrade, which systemd starts once it exists
+func upgradeRequestFile() string {
+	return filepath.Join(dataDir, "upgrade-request")
+}
+
+// upgradeStatusFile is where the upgrade process reports how it is going, for the web interface
+func upgradeStatusFile() string {
+	return filepath.Join(dataDir, "upgrade-status")
 }
 
 func listenAddress(port uint16) string {

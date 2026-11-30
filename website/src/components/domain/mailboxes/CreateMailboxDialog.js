@@ -7,23 +7,23 @@ import * as yup from 'yup';
 import FormInput from '@/components/FormInput';
 import PasswordInput from '@/components/PasswordInput';
 import MailboxZoneField from '@/components/domain/mailboxes/MailboxZoneField';
+import LocalPartInput from '@/components/domain/shared/LocalPartInput';
 import { Button } from '@/components/shadcn/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/shadcn/dialog';
-import { Field, FieldError, FieldLabel } from '@/components/shadcn/field';
-import { InputGroup, InputGroupAddon, InputGroupInput, InputGroupText } from '@/components/shadcn/input-group';
 import useDomain from '@/hooks/useDomain';
+import localPartSchema from '@/util/localPartSchema';
 import requestAPI from '@/util/requestAPI';
 import { useQueryClient } from '@tanstack/react-query';
 
 const schema = yup.object({
-    local_part: yup.string().trim().lowercase().max(64, 'Use at most 64 characters').matches(/^[a-z0-9_+-]+(\.[a-z0-9_+-]+)*$/, 'Use letters, digits and . _ - +, without a dot at the start or end').required('Enter the address'),
+    local_part: localPartSchema.required('Enter the address'),
     name: yup.string().trim().max(100, 'Use at most 100 characters'),
     password: yup.string().min(8, 'Use at least 8 characters').max(72, 'Use at most 72 characters').required('Choose a password'),
     zone_id: yup.string()
 }).noUnknown('Cannot contain any unknown keys').required('Required');
 
 export default function CreateMailboxDialog({ zones, open, onOpenChange }) {
-    const { id, data: domain } = useDomain();
+    const { id } = useDomain();
     const queryClient = useQueryClient();
 
     const formik = useFormik({
@@ -48,8 +48,6 @@ export default function CreateMailboxDialog({ zones, open, onOpenChange }) {
         }
     });
 
-    const localPartError = formik.touched.local_part && formik.errors.local_part;
-
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
             <DialogContent>
@@ -58,30 +56,7 @@ export default function CreateMailboxDialog({ zones, open, onOpenChange }) {
                         <DialogTitle>Create a mailbox</DialogTitle>
                         <DialogDescription>A mailbox can receive and send email, in webmail or any email app.</DialogDescription>
                     </DialogHeader>
-                    <Field data-invalid={Boolean(localPartError)}>
-                        <FieldLabel htmlFor="local_part">Email address</FieldLabel>
-                        <InputGroup>
-                            <InputGroupInput
-                                id="local_part"
-                                name="local_part"
-                                value={formik.values.local_part}
-                                onChange={formik.handleChange}
-                                onBlur={formik.handleBlur}
-                                aria-invalid={Boolean(localPartError)}
-                                placeholder="support"
-                                autoComplete="off"
-                                autoFocus
-                            />
-                            <InputGroupAddon align="inline-end">
-                                <InputGroupText>@{domain.name}</InputGroupText>
-                            </InputGroupAddon>
-                        </InputGroup>
-                        {
-                            localPartError
-                                ? <FieldError>{localPartError}</FieldError>
-                                : null
-                        }
-                    </Field>
+                    <LocalPartInput formik={formik} placeholder="support" autoFocus />
                     <FormInput formik={formik} name="name" label="Display name" placeholder="Support Team" description="Optional. Shown to people you send email to." />
                     <PasswordInput formik={formik} name="password" label="Password" autoComplete="new-password" description="Used to sign in to webmail and email apps." />
                     <MailboxZoneField formik={formik} zones={zones} />

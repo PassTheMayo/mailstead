@@ -24,7 +24,11 @@ var Indexes = []IndexDefinition{
 	{Collection: CollectionMailboxes, Keys: bson.D{{Key: "address", Value: 1}}, Unique: true},
 	{Collection: CollectionMailboxes, Keys: bson.D{{Key: "domainID", Value: 1}, {Key: "address", Value: 1}}},
 
+	{Collection: CollectionAliases, Keys: bson.D{{Key: "address", Value: 1}}, Unique: true},
+	{Collection: CollectionAliases, Keys: bson.D{{Key: "domainID", Value: 1}, {Key: "address", Value: 1}}},
+
 	{Collection: CollectionFolders, Keys: bson.D{{Key: "mailboxID", Value: 1}, {Key: "name", Value: 1}}, Unique: true},
+	{Collection: CollectionFolders, Keys: bson.D{{Key: "name", Value: 1}}},
 
 	{Collection: CollectionMessages, Keys: bson.D{{Key: "folderID", Value: 1}, {Key: "uid", Value: 1}}, Unique: true},
 	{Collection: CollectionMessages, Keys: bson.D{{Key: "folderID", Value: 1}, {Key: "internalDate", Value: -1}}},
