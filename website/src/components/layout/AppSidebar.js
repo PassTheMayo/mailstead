@@ -82,6 +82,7 @@ export default function AppSidebar() {
     const pathname = usePathname();
     const session = useSession();
     const overview = useQuery({ queryKey: ['overview'], throwOnError: false, refetchInterval: 30000 });
+    const updates = useQuery({ queryKey: ['updates'], throwOnError: false });
     const [container, setContainer] = useState(null);
     const indicator = useNavigationIndicator(container, pathname);
 
@@ -120,7 +121,7 @@ export default function AppSidebar() {
         <Sidebar collapsible="icon" variant="inset">
             <SidebarHeader>
                 <Link href="/" className="flex h-10 items-center px-1 group-data-[collapsible=icon]:px-0">
-                    <Logo className="group-data-[collapsible=icon]:[&>span]:hidden" />
+                    <Logo version={updates.data?.current} className="group-data-[collapsible=icon]:[&>span]:hidden" />
                 </Link>
             </SidebarHeader>
             <SidebarContent ref={setContainer} className="relative">
