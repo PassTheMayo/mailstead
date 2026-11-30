@@ -94,11 +94,11 @@ In the dashboard, open **Domains** and choose **Add Domain**. Enter the domain y
 | A | `mail.example.com` | the server's IPv4 address | The name of your domain's mail server, which other servers and email apps connect to |
 | AAAA | `mail.example.com` | the server's IPv6 address | Only when the server has IPv6 set up |
 | MX | `example.com` | `mail.example.com`, priority 10 | Tells other servers to deliver your email here |
-| TXT | `example.com` | `v=spf1 mx -all` | SPF: only your mail server may send your email |
+| TXT | `example.com` | `v=spf1 mx -all`, plus `ip6:` and the server's IPv6 address when it has one | SPF: only your mail server may send your email |
 | TXT | `mailstead._domainkey.example.com` | `v=DKIM1; k=rsa; p=…` | DKIM: the key your email is signed with |
 | TXT | `_dmarc.example.com` | `v=DMARC1; p=quarantine; adkim=r; aspf=r` | DMARC: what receivers should do with email that fails SPF and DKIM (recommended) |
 
-The domain's page has copy buttons for every name and value. Most DNS providers want names relative to the domain (`mail`, `@`, `mailstead._domainkey`, `_dmarc`); the page shows both forms. If you already have an SPF record, keep a single one and add `mx` to it rather than creating a second.
+The domain's page has copy buttons for every name and value. Most DNS providers want names relative to the domain (`mail`, `@`, `mailstead._domainkey`, `_dmarc`); the page shows both forms. If you already have an SPF record, keep a single one and add `mx` and any `ip4:` or `ip6:` entries the page lists to it rather than creating a second.
 
 Choose **Check Records**, or just wait: Mailstead checks domains still being set up every five minutes. It asks public DNS resolvers, so new records show up as soon as your DNS provider publishes them. Once every required record is found, the domain is verified and Mailstead gets a TLS certificate for `mail.example.com` from Let's Encrypt, which it renews by itself. Let's Encrypt connects to port 80 to check the domain, so that port must be reachable.
 
