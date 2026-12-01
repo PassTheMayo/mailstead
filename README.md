@@ -2,6 +2,8 @@
 
 Mailstead is a complete mail server in a single program. You install one file, open it in your browser, and a setup wizard walks you through the rest: it connects to MongoDB, creates your administrator account, and drops you into a dashboard where you add your domains. For each domain it lists the DNS records to create, checks them for you, gets TLS certificates from Let's Encrypt and signs your email with DKIM.
 
+![The Mailstead dashboard, showing domains, mailboxes, the outgoing queue, storage and two weeks of email activity](.github/dashboard.png)
+
 - **Receive email** for any number of domains, with SPF, DKIM and DMARC checks on everything that arrives. Email that fails the sender's DMARC policy is rejected or put in Junk, as the policy asks.
 - **Send email** signed with DKIM, through a queue that retries for three days and tells the sender when something cannot be delivered.
 - **Mailboxes** such as `you@example.com` or `support@example.com`, each with its own password, and an optional catch-all mailbox per domain for addresses that don't exist.
