@@ -1,0 +1,33 @@
+# Napkin Runbook
+
+## Curation Rules
+- Re-prioritize on every read.
+- Keep recurring, high-value notes only.
+- Max 10 items per category.
+- Each item includes date + "Do instead".
+
+## Execution & Validation (Highest Priority)
+1. **[2026-12-02] End-to-end test the server without touching dev data**
+   Do instead: write a scratch `config.yml` (spare ports, unused services `0`, `listen_address: 127.0.0.1`, `acme.directory_url: http://127.0.0.1:1/directory`, `check_for_updates: false`, a throwaway `database.name`), run the built binary with `-dir <scratch>`, insert an admin into `users` with `mongosh` (`_id`, `firstName`, `lastName`, `username`, bcrypt `password` from `python3 -c "import bcrypt; ..."`, `createdAt`, `updatedAt`, `lastLoginAt: null`), drive it over HTTP and Python `smtplib`, then kill the process by its port and `dropDatabase()`.
+2. **[2026-12-02] Inbound SMTP does real SPF/DKIM/DMARC lookups**
+   Do instead: send test mail from `.test` domains (NXDOMAIN, so results are "none"); never from example.com/org/net, whose `-all` SPF and `p=reject` DMARC get test mail rejected or junked. For other source IPs use `smtplib.SMTP(..., source_address=('127.0.0.2', 0))`.
+3. **[2026-12-02] The Go binary embeds the website at build time**
+   Do instead: for UI checks, `npm run build`, serve `website/out` with a small scratch Go server that tries `name`, `name/index.html`, `name.html` and proxies `/api/` to the test instance; drive it with `playwright-core` installed in the scratchpad.
+
+## Shell & Command Reliability
+1. **[2026-12-02] The no-trailing-newline rule is for JS only**
+   Do instead: run `gofmt -w` on new Go files and check `gofmt -l ./src` is empty; write JS/JSX without a final newline (`tail -c1 f | xxd -p` must not print `0a`).
+2. **[2026-12-02] Foreground `sleep` is blocked**
+   Do instead: wait for a server with `curl -s --retry 20 --retry-connrefused --retry-delay 1 <url>`.
+
+## Domain Behavior Guardrails
+1. **[2026-12-02] Every delivery into a mailbox runs its filters**
+   Do instead: in any new local delivery path, call `filterEmail(mailbox, email)` first, skip storing when `rejected`, and pass the result to `deliverLocal` (inbound in smtp.go, local sends in sending.go `deliverSent`, bounces in queue.go).
+2. **[2026-12-02] Filter conditions come in pairs: a list and its `Not` opposite**
+   Do instead: when adding or changing a condition kind, update both lists everywhere: `FilterConditions` (defs.go), `hasConditions` and `matches`/`meets` (filters.go), the normalizing loops in `validateFilter`, `conditionFields`/schema/initialValues/body in FilterDialog.js, `describeConditions` in FiltersDialog.js, and the README table.
+3. **[2026-12-02] Errors shown on blur swallow clicks in long Formik dialogs**
+   Do instead: when controls sit below text fields, show field errors from the first submit (`{ ...formik, touched: formik.submitCount > 0 ? formik.touched : {} }`) and confirm first clicks work in a playwright run.
+4. **[2026-12-02] Radix `SelectItem` cannot have an empty value**
+   Do instead: use a sentinel such as `'none'` and map it to `''` in `onValueChange` (see MailboxZoneField).
+5. **[2026-12-02] Apostrophes in JSX text fail `react/no-unescaped-entities`**
+   Do instead: write UI copy without contractions ("do not", "cannot"), as the rest of the app does; keep possessives inside JS strings.

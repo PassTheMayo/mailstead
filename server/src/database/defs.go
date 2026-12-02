@@ -12,6 +12,7 @@ const (
 	CollectionDomains     = "domains"
 	CollectionDomainStats = "domain_stats"
 	CollectionEvents      = "events"
+	CollectionFilters     = "filters"
 	CollectionFolders     = "folders"
 	CollectionMailboxes   = "mailboxes"
 	CollectionMessages    = "messages"
@@ -134,6 +135,43 @@ type MailboxDocument struct {
 type Forwarding struct {
 	Addresses []string `bson:"addresses" json:"addresses"`
 	KeepCopy  bool     `bson:"keepCopy" json:"keep_copy"`
+}
+
+// FilterDocument is one of a mailbox's filters, which act on the email the mailbox receives. They run on each email in
+// order of Position, and each one acts on the email when it meets the filter's conditions.
+type FilterDocument struct {
+	ID         string           `bson:"_id" json:"id"`
+	MailboxID  string           `bson:"mailboxID" json:"mailbox_id"`
+	Name       string           `bson:"name" json:"name"`
+	Position   int              `bson:"position" json:"-"`
+	Conditions FilterConditions `bson:"conditions" json:"conditions"`
+	Actions    FilterActions    `bson:"actions" json:"actions"`
+	CreatedAt  time.Time        `bson:"createdAt" json:"created_at"`
+	UpdatedAt  time.Time        `bson:"updatedAt" json:"updated_at"`
+}
+
+// FilterConditions are what an email must have for a filter to act on it: one entry of every list that has any, and
+// none of the entries of every Not list that has any. Domains are domains it is from, counting their subdomains; IPs
+// addresses and CIDR ranges of the server it comes from; Subject and Content text its subject or body contains, in any
+// case.
+type FilterConditions struct {
+	Domains    []string `bson:"domains" json:"domains"`
+	NotDomains []string `bson:"notDomains" json:"not_domains"`
+	IPs        []string `bson:"ips" json:"ips"`
+	NotIPs     []string `bson:"notIPs" json:"not_ips"`
+	Subject    []string `bson:"subject" json:"subject"`
+	NotSubject []string `bson:"notSubject" json:"not_subject"`
+	Content    []string `bson:"content" json:"content"`
+	NotContent []string `bson:"notContent" json:"not_content"`
+}
+
+// FilterActions are what a filter does with an email it matches: reject it, or else store it in the folder FolderID (nil
+// to leave it where it goes) and mark it read with MarkRead. Stop keeps the filters after it from running on the email.
+type FilterActions struct {
+	Reject   bool    `bson:"reject" json:"reject"`
+	FolderID *string `bson:"folderID" json:"folder_id"`
+	MarkRead bool    `bson:"markRead" json:"mark_read"`
+	Stop     bool    `bson:"stop" json:"stop"`
 }
 
 // AliasDocument is an address of a domain without a mailbox of its own, whose email goes on to its destinations:

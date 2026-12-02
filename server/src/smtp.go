@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"maps"
 	"net"
 	"slices"
 	"strings"
@@ -99,8 +100,8 @@ func fromAddress(header mail.Header) string {
 }
 
 // inboundSession receives email for the server's addresses from other mail servers, on port 25. It is stored in the
-// mailboxes its recipients lead to and forwarded to the addresses on other servers they lead to; returns are the
-// original senders of forwarded email that bounces were sent back for.
+// mailboxes its recipients lead to, as their filters say, and forwarded to the addresses on other servers they lead to;
+// returns are the original senders of forwarded email that bounces were sent back for.
 type inboundSession struct {
 	conn       *smtp.Conn
 	from       string
@@ -252,6 +253,42 @@ func (s *inboundSession) Data(r io.Reader) error {
 		return &smtp.SMTPError{Code: 550, EnhancedCode: smtp.EnhancedCode{5, 7, 1}, Message: "The email failed the sender domain's authentication checks"}
 	}
 
+	// Each mailbox's filters run before anything is stored, so an email they all reject can still be refused
+	email := &incomingEmail{sender: s.from, from: from, ip: ip, subject: subject, raw: raw}
+	mailboxes := slices.SortedFunc(maps.Values(s.mailboxes), func(a, b *database.MailboxDocument) int { return strings.Compare(a.Address, b.Address) })
+	filtered := make([]filterResult, len(mailboxes))
+	accepted := 0
+
+	var filterNotes, rejections []string
+
+	for i, mailbox := range mailboxes {
+		if filtered[i], err = filterEmail(mailbox, email); err != nil {
+			slog.Error("Could not run a mailbox's filters", slog.String("mailbox", mailbox.Address), slog.String("error", err.Error()))
+
+			return errTemporary
+		}
+
+		if filtered[i].rejected {
+			rejections = append(rejections, rejectionNote(mailbox, filtered[i]))
+
+			continue
+		}
+
+		accepted++
+
+		if note := filterNote(mailbox, filtered[i]); len(note) > 0 {
+			filterNotes = append(filterNotes, note)
+		}
+	}
+
+	// An email the filters of every mailbox it would be stored in reject is refused, so it is not forwarded anywhere
+	// either and its sender learns it was not delivered
+	if len(mailboxes) > 0 && accepted < 1 {
+		s.reject(event, "Rejected by "+strings.Join(rejections, ", "))
+
+		return &smtp.SMTPError{Code: 550, EnhancedCode: smtp.EnhancedCode{5, 7, 1}, Message: "Rejected by the recipient's filters"}
+	}
+
 	recipient := ""
 
 	if len(s.recipients) == 1 {
@@ -269,8 +306,12 @@ func (s *inboundSession) Data(r io.Reader) error {
 	stored := append(prefix.Bytes(), raw...)
 	results := &database.MessageAuth{SPF: auth.SPF, DKIM: auth.DKIM, DMARC: auth.DMARC}
 
-	for _, mailbox := range s.mailboxes {
-		if err = deliverLocal(mailbox, stored, junk, results); err != nil {
+	for i, mailbox := range mailboxes {
+		if filtered[i].rejected {
+			continue
+		}
+
+		if err = deliverLocal(mailbox, stored, junk, results, filtered[i]); err != nil {
 			slog.Error("Could not store a received email", slog.String("mailbox", mailbox.Address), slog.String("error", err.Error()))
 
 			return errTemporary
@@ -287,6 +328,14 @@ func (s *inboundSession) Data(r io.Reader) error {
 	if junk {
 		event.Status = database.EventStatusJunk
 		event.Detail += "; delivered to Junk"
+	}
+
+	for _, note := range filterNotes {
+		event.Detail += "; " + note
+	}
+
+	for _, rejection := range rejections {
+		event.Detail += "; rejected by " + rejection
 	}
 
 	if len(s.forwards) > 0 {
@@ -516,6 +565,7 @@ func (s *submissionSession) Data(r io.Reader) error {
 		recipients: s.recipients,
 		raw:        append(prefix.Bytes(), raw...),
 		subject:    subject,
+		ip:         remoteIP(s.conn),
 	})
 
 	if err != nil {

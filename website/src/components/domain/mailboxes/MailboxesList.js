@@ -1,6 +1,6 @@
 'use client';
 
-import { EllipsisIcon, ForwardIcon, InboxIcon, KeyRoundIcon, MailIcon, NetworkIcon, PlusIcon, Trash2Icon } from 'lucide-react';
+import { EllipsisIcon, ForwardIcon, InboxIcon, KeyRoundIcon, ListFilterIcon, MailIcon, NetworkIcon, PlusIcon, Trash2Icon } from 'lucide-react';
 import Link from 'next/link';
 import { useState } from 'react';
 import { toast } from 'sonner';
@@ -11,6 +11,7 @@ import CreateMailboxDialog from '@/components/domain/mailboxes/CreateMailboxDial
 import EditMailboxDialog from '@/components/domain/mailboxes/EditMailboxDialog';
 import MailboxForwardingDialog from '@/components/domain/mailboxes/MailboxForwardingDialog';
 import MailboxSMTPAccessDialog from '@/components/domain/mailboxes/MailboxSMTPAccessDialog';
+import FiltersDialog from '@/components/mail/FiltersDialog';
 import { Button } from '@/components/shadcn/button';
 import { Card, CardContent } from '@/components/shadcn/card';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/shadcn/dropdown-menu';
@@ -31,6 +32,7 @@ export default function MailboxesList() {
     const [creating, setCreating] = useState(false);
     const [editing, setEditing] = useState(null);
     const [forwarding, setForwarding] = useState(null);
+    const [filtering, setFiltering] = useState(null);
     const [smtpAccess, setSMTPAccess] = useState(null);
     const mailboxes = useQuery({ queryKey: ['domains', id, 'mailboxes'], throwOnError: true });
     const zones = useQuery({ queryKey: ['domains', id, 'zones'], throwOnError: false });
@@ -148,6 +150,10 @@ export default function MailboxesList() {
                                                                     <ForwardIcon />
                                                                     Forwarding
                                                                 </DropdownMenuItem>
+                                                                <DropdownMenuItem onClick={() => setFiltering(mailbox)}>
+                                                                    <ListFilterIcon />
+                                                                    Filters
+                                                                </DropdownMenuItem>
                                                                 <DropdownMenuItem onClick={() => setSMTPAccess(mailbox)}>
                                                                     <NetworkIcon />
                                                                     SMTP Access
@@ -190,6 +196,7 @@ export default function MailboxesList() {
             <CreateMailboxDialog zones={zoneList} open={creating} onOpenChange={setCreating} />
             <EditMailboxDialog mailbox={editing} zones={zoneList} onOpenChange={(open) => !open && setEditing(null)} />
             <MailboxForwardingDialog mailbox={forwarding} onOpenChange={(open) => !open && setForwarding(null)} />
+            <FiltersDialog mailbox={filtering} onOpenChange={(open) => !open && setFiltering(null)} />
             <MailboxSMTPAccessDialog mailbox={smtpAccess} onOpenChange={(open) => !open && setSMTPAccess(null)} />
         </Card>
     );

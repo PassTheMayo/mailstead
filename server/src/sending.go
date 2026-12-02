@@ -3,6 +3,7 @@ package main
 import (
 	"crypto"
 	"log/slog"
+	"net"
 	"strings"
 	"sync"
 	"time"
@@ -18,7 +19,8 @@ import (
 // dkimKeys caches the DKIM signing keys of domains by name
 var dkimKeys sync.Map
 
-// outgoing is an email to send from one of the server's domains
+// outgoing is an email to send from one of the server's domains. ip is the address of the app, email app or browser it
+// was sent from, which the filters of mailboxes here can match.
 type outgoing struct {
 	domain     *database.DomainDocument
 	sender     *database.MailboxDocument
@@ -27,17 +29,22 @@ type outgoing struct {
 	raw        []byte
 	subject    string
 	saveSent   bool
+	ip         net.IP
 }
 
-// sendMessage delivers an email to its recipients: straight into the mailboxes of recipients on this server, and
-// through the queue, signed with the domain's DKIM key, to everyone else. Recipients on this server whose aliases or
-// mailboxes forward to other servers get it there as it is, sent by its sender, since this server may send for the
-// sender's domain. With saveSent, a copy goes to the sender's Sent folder.
+// sendMessage delivers an email to its recipients: straight into the mailboxes of recipients on this server, as their
+// filters say, and through the queue, signed with the domain's DKIM key, to everyone else. Recipients on this server
+// whose aliases or mailboxes forward to other servers get it there as it is, sent by its sender, since this server may
+// send for the sender's domain. With saveSent, a copy goes to the sender's Sent folder.
 func sendMessage(o *outgoing) error {
 	var remote []string
 
-	delivered := make(map[string]bool)
 	queued := make(map[string]bool)
+	email := newIncomingEmail(o.from, o.ip, o.raw)
+
+	// filtered is what the filters of each mailbox here did with the email, so each mailbox gets it once however many
+	// recipients lead to it
+	filtered := make(map[string]filterResult)
 
 	addRemote := func(address string) {
 		if !queued[address] {
@@ -59,31 +66,27 @@ func sendMessage(o *outgoing) error {
 			continue
 		}
 
-		for _, f := range route.forwards {
-			addRemote(f.address)
-		}
+		rejected := len(route.mailboxes) > 0
 
 		for _, mailbox := range route.mailboxes {
-			if delivered[mailbox.ID] {
-				continue
+			result, ok := filtered[mailbox.ID]
+
+			if !ok {
+				if result, err = deliverSent(o, email, recipient, route, mailbox); err != nil {
+					return err
+				}
+
+				filtered[mailbox.ID] = result
 			}
 
-			delivered[mailbox.ID] = true
+			rejected = rejected && result.rejected
+		}
 
-			if err = deliverLocal(mailbox, o.raw, false, nil); err != nil {
-				return err
+		// As with email from other servers, email that every mailbox the recipient leads to rejects is not forwarded
+		if !rejected {
+			for _, f := range route.forwards {
+				addRemote(f.address)
 			}
-
-			detail := "Delivered to a mailbox on this server"
-
-			if mailbox.Address != recipient {
-				detail = "Delivered to " + mailbox.Address + " on this server"
-			}
-
-			logEvent(database.EventDocument{Direction: database.EventDirectionOutbound, Status: database.EventStatusDelivered, From: o.from, To: []string{recipient}, Subject: o.subject, Remote: "local", Detail: detail})
-			db.IncrementStats(map[string]any{"sent": 1, "received": 1})
-			db.IncrementDomainStats(o.domain.ID, bson.M{"sent": 1})
-			db.IncrementDomainStats(route.domain.ID, bson.M{"received": 1})
 		}
 	}
 
@@ -106,6 +109,50 @@ func sendMessage(o *outgoing) error {
 	}
 
 	return nil
+}
+
+// deliverSent stores an email sent from this server in a mailbox here that one of its recipients leads to, as the
+// mailbox's filters say, and logs that it was delivered or rejected
+func deliverSent(o *outgoing, email *incomingEmail, recipient string, route *recipientRoute, mailbox *database.MailboxDocument) (filterResult, error) {
+	filtered, err := filterEmail(mailbox, email)
+
+	if err != nil {
+		return filtered, err
+	}
+
+	event := database.EventDocument{Direction: database.EventDirectionOutbound, From: o.from, To: []string{recipient}, Subject: o.subject, Remote: "local"}
+
+	if filtered.rejected {
+		event.Status = database.EventStatusRejected
+		event.Detail = "Rejected by " + rejectionNote(mailbox, filtered)
+		logEvent(event)
+		db.IncrementStats(bson.M{"rejected": 1})
+		db.IncrementDomainStats(route.domain.ID, bson.M{"rejected": 1})
+
+		return filtered, nil
+	}
+
+	if err = deliverLocal(mailbox, o.raw, false, nil, filtered); err != nil {
+		return filtered, err
+	}
+
+	event.Status = database.EventStatusDelivered
+	event.Detail = "Delivered to a mailbox on this server"
+
+	if mailbox.Address != recipient {
+		event.Detail = "Delivered to " + mailbox.Address + " on this server"
+	}
+
+	if note := filterNote(mailbox, filtered); len(note) > 0 {
+		event.Detail += "; " + note
+	}
+
+	logEvent(event)
+	db.IncrementStats(map[string]any{"sent": 1, "received": 1})
+	db.IncrementDomainStats(o.domain.ID, bson.M{"sent": 1})
+	db.IncrementDomainStats(route.domain.ID, bson.M{"received": 1})
+
+	return filtered, nil
 }
 
 // queueMessage signs an email and queues it for each remote recipient

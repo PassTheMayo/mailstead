@@ -24,6 +24,8 @@ var Indexes = []IndexDefinition{
 	{Collection: CollectionMailboxes, Keys: bson.D{{Key: "address", Value: 1}}, Unique: true},
 	{Collection: CollectionMailboxes, Keys: bson.D{{Key: "domainID", Value: 1}, {Key: "address", Value: 1}}},
 
+	{Collection: CollectionFilters, Keys: bson.D{{Key: "mailboxID", Value: 1}, {Key: "position", Value: 1}}},
+
 	{Collection: CollectionAliases, Keys: bson.D{{Key: "address", Value: 1}}, Unique: true},
 	{Collection: CollectionAliases, Keys: bson.D{{Key: "domainID", Value: 1}, {Key: "address", Value: 1}}},
 

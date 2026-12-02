@@ -332,10 +332,14 @@ func deleteDomain(domain *database.DomainDocument) error {
 	return nil
 }
 
-// deleteMailbox deletes a mailbox with its email and sessions, and stops any domain sending unknown addresses to it and
-// any alias or mailbox sending email on to it
+// deleteMailbox deletes a mailbox with its email, filters and sessions, and stops any domain sending unknown addresses
+// to it and any alias or mailbox sending email on to it
 func deleteMailbox(mailbox *database.MailboxDocument) error {
 	if err := mailStore.DeleteMailbox(mailbox.ID); err != nil {
+		return err
+	}
+
+	if err := db.DeleteMany(database.CollectionFilters, bson.M{"mailboxID": mailbox.ID}); err != nil {
 		return err
 	}
 

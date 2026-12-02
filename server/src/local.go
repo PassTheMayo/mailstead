@@ -8,17 +8,39 @@ import (
 	"main/src/store"
 
 	"github.com/emersion/go-imap/v2"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-// deliverLocal stores an email in a mailbox's inbox, or in its Junk folder
-func deliverLocal(mailbox *database.MailboxDocument, raw []byte, junk bool, auth *database.MessageAuth) error {
+// deliverLocal stores an email in a mailbox: in the folder its filters chose, or else its inbox, or its Junk folder when
+// it is junk, and marked read when the filters ask for it. Junk stays in Junk whatever the filters choose, so a forged
+// sender cannot have a filter that trusts its domain move the email somewhere it looks genuine.
+func deliverLocal(mailbox *database.MailboxDocument, raw []byte, junk bool, auth *database.MessageAuth, filtered filterResult) error {
 	folder, err := deliveryFolder(mailbox.ID, junk)
 
 	if err != nil {
 		return err
 	}
 
-	_, err = mailStore.Append(folder, raw, store.AppendOptions{Auth: auth})
+	if filtered.folderID != nil && !junk {
+		chosen, err := db.FindOneFolder(bson.M{"_id": *filtered.folderID, "mailboxID": mailbox.ID})
+
+		if err != nil {
+			return err
+		}
+
+		// A folder deleted since the filter chose it leaves the email where it would have gone
+		if chosen != nil {
+			folder = chosen
+		}
+	}
+
+	var flags []string
+
+	if filtered.markRead {
+		flags = []string{string(imap.FlagSeen)}
+	}
+
+	_, err = mailStore.Append(folder, raw, store.AppendOptions{Flags: flags, Auth: auth})
 
 	return err
 }

@@ -9,6 +9,7 @@ Mailstead is a complete mail server in a single program. You install one file, o
 - **Mailboxes** such as `you@example.com` or `support@example.com`, each with its own password, and an optional catch-all mailbox per domain for addresses that don't exist.
 - **Aliases and forwarding**: extra addresses such as `sales@example.com` whose email goes to one or more mailboxes, and email forwarded on to addresses on other servers, from an alias or from a mailbox.
 - **Webmail** in the dashboard: read, search, file, reply to and forward email, with attachments. Mailbox owners can sign in to webmail with their email address.
+- **Filters** for each mailbox that move new email to a folder, mark it read or reject it, by the domain it comes from, the server that sends it, its subject or its text.
 - **Any email app** over IMAP or POP3 for reading and SMTP for sending, on the standard ports with TLS. Thunderbird, Outlook and many other apps fill in the settings by themselves from just the email address.
 - **A REST API and SMTP for apps**: API keys let your own apps send from any address of a domain, such as `alerts@` or `billing@`, without a mailbox for each.
 - **A mail log and queue** that show every email in and out, and why anything was rejected or deferred.
@@ -19,6 +20,7 @@ Mailstead is a complete mail server in a single program. You install one file, o
 - [Installation](#installation)
 - [Setting up a domain](#setting-up-a-domain)
 - [Using email apps](#using-email-apps)
+- [Filtering email](#filtering-email)
 - [Sending with the REST API](#sending-with-the-rest-api)
 - [Sending from apps over SMTP](#sending-from-apps-over-smtp)
 - [How email is handled](#how-email-is-handled)
@@ -131,6 +133,31 @@ With the `autoconfig` and `autodiscover` records in place, most people never see
 
 IMAP supports folders (including nested ones), flags, search, `IDLE` for instant new-mail notifications, `MOVE` and `UIDPLUS`. Changes made anywhere, in webmail or another app, show up in every connected app.
 
+## Filtering email
+
+Each mailbox can have filters that act on its new email as it arrives. Mailbox owners manage their own in webmail, with **Filters** at the bottom of the sidebar; administrators can also open them from a mailbox's menu on the domain's **Mailboxes** tab.
+
+A filter acts on the email that meets its conditions: every condition you fill in, and any one line of each.
+
+| Condition | An email meets it when |
+| --- | --- |
+| Sender domain is | It comes from one of the domains, or a subdomain of one, by its `From` address or its envelope sender: `example.com` also matches `news.example.com`. |
+| Source IP is | The server that delivers it has one of the IPv4 or IPv6 addresses, or is in one of the CIDR ranges, such as `203.0.113.0/24`. |
+| Subject contains | Its subject contains one of the words or phrases, in any case. |
+| Body contains | Its text, or the text of its HTML, contains one of the words or phrases, in any case. |
+
+Each condition has an opposite beside it: **Sender domain is not**, **Source IP is not**, **Subject does not contain** and **Body does not contain**, which an email meets when it matches none of the lines. Fill one in with its condition to make an exception, such as email from `example.com` but not from `news.example.com`, or on its own, as in a filter that rejects all email whose source IP is not one of your own servers.
+
+A filter then moves the email to one of the mailbox's folders, marks it as read, or both, or rejects it. The filters run in the order they are listed, which the arrows beside them change, and each one an email meets acts on it, so when two move it, the later one wins. Turn on **Stop processing more filters** to keep the filters after one from running on the email it matches; a filter that rejects an email always stops there.
+
+- **Rejected email** is not stored in the mailbox. When the filters of every mailbox an email would be stored in reject it, Mailstead refuses it, so it isn't forwarded anywhere and the sending server tells its sender it could not be delivered. Otherwise the other mailboxes still get it.
+- **Junk stays in Junk**: a filter cannot move email that fails its sender's authentication checks to another folder, so a forged sender cannot use a filter that trusts its domain. Filters can still reject it or mark it read.
+- **Email sent from this server** to a mailbox here goes through its filters too, as do the notices Mailstead sends when an email cannot be delivered. Its source IP address is that of the app, email app or browser it was sent from; the notices have none, so a filter with a source IP condition, or its opposite, does not act on them. Its sender is not told when a filter rejects it, but the mail log shows it.
+- A filter whose folder was deleted leaves email where it would have gone, and is marked in the list until you choose another folder.
+- Filters act on the email a mailbox keeps: a mailbox that forwards without keeping a copy is not filtered. POP3 only downloads the inbox, so it does not see email that filters move to other folders.
+
+The mail log notes which filters each email matched, and which one rejected it.
+
 ## Sending with the REST API
 
 Create an API key on the domain's **API keys** tab. A key can send from any address of its domain, and is only shown once, when it is created. To limit where a key can be used from, list the IPv4 and IPv6 addresses, or CIDR ranges such as `203.0.113.0/24`, of the servers that use it, when creating it or later with **Edit or Limit Addresses** in its menu. The limit applies to both the REST API and SMTP. Mailstead goes by the address each connection comes from, so behind a reverse proxy, list the proxy's address.
@@ -185,7 +212,7 @@ To receive replies to those addresses without creating a mailbox for each, choos
 
 ## How email is handled
 
-**Receiving.** Port 25 only accepts email for addresses of your domains, rejecting everything else, so the server can't be used to relay spam. Email to an address without a mailbox is rejected, unless the domain has a catch-all mailbox. Each email's SPF, DKIM signatures and DMARC alignment are checked and recorded in an `Authentication-Results` header, which webmail shows above the email. When an email fails DMARC and its domain's policy is `reject`, it is refused; with `quarantine`, or when it fails SPF outright without passing DMARC, it goes to Junk.
+**Receiving.** Port 25 only accepts email for addresses of your domains, rejecting everything else, so the server can't be used to relay spam. Email to an address without a mailbox is rejected, unless the domain has a catch-all mailbox. Each email's SPF, DKIM signatures and DMARC alignment are checked and recorded in an `Authentication-Results` header, which webmail shows above the email. When an email fails DMARC and its domain's policy is `reject`, it is refused; with `quarantine`, or when it fails SPF outright without passing DMARC, it goes to Junk. Then each mailbox's [filters](#filtering-email) choose its folder, or reject it.
 
 **Forwarding.** Email to an alias goes to every mailbox it leads to, following aliases of aliases, and each mailbox gets one copy even when several aliases lead to it. Email forwarded to other servers goes through the queue, signed with the forwarding domain's DKIM key. Its envelope sender is rewritten with SRS (the Sender Rewriting Scheme) to an address of the forwarding domain, such as `SRS0=…=example.org=alice@example.com`, so the receiving server's SPF check passes. Bounces sent to that address within 21 days are returned to the original sender, and so is the bounce Mailstead sends itself when a forwarded email can't be delivered. Email that would go to Junk is never forwarded; when it would only have been forwarded, it is refused instead. Email with more than 50 `Received` headers is refused, which stops two servers forwarding to each other from passing an email back and forth forever.
 

@@ -7,12 +7,13 @@ import (
 	"strings"
 )
 
-// maxAllowedIPs is the most addresses and ranges an API key or mailbox can limit where it is used from to
+// maxAllowedIPs is the most addresses and ranges an API key or mailbox can limit where it is used from to, and a filter
+// can match email from, or not from
 const maxAllowedIPs = 50
 
-// normalizeAllowedIPs checks a list of the addresses an API key or mailbox may be used from: IPv4 and IPv6 addresses,
-// and ranges of them in CIDR notation, such as 203.0.113.0/24. It returns them in their canonical form, without blanks
-// or repeats, or a userError naming the first that is not valid. An empty list allows every address.
+// normalizeAllowedIPs checks a list of the addresses an API key or mailbox may be used from, or a filter matches email
+// from or not from: IPv4 and IPv6 addresses, and ranges of them in CIDR notation, such as 203.0.113.0/24. It returns them
+// in their canonical form, without blanks or repeats, or a userError naming the first that is not valid.
 func normalizeAllowedIPs(values []string) ([]string, error) {
 	result := make([]string, 0, len(values))
 
@@ -49,10 +50,11 @@ func normalizeAllowedIPs(values []string) ([]string, error) {
 
 // allowsIP reports whether ip is one of a list made by normalizeAllowedIPs. An empty list allows every address.
 func allowsIP(allowed []string, ip net.IP) bool {
-	if len(allowed) < 1 {
-		return true
-	}
+	return len(allowed) < 1 || listsIP(allowed, ip)
+}
 
+// listsIP reports whether ip is one of the addresses of a list made by normalizeAllowedIPs, or in one of its ranges
+func listsIP(list []string, ip net.IP) bool {
 	address, ok := netip.AddrFromSlice(ip)
 
 	if !ok {
@@ -62,7 +64,7 @@ func allowsIP(allowed []string, ip net.IP) bool {
 	// IPv4 clients of a listener on every address arrive as IPv4-mapped IPv6 addresses
 	address = address.Unmap()
 
-	return slices.ContainsFunc(allowed, func(value string) bool {
+	return slices.ContainsFunc(list, func(value string) bool {
 		prefix, ok := parseAllowedIP(value)
 
 		return ok && prefix.Contains(address)

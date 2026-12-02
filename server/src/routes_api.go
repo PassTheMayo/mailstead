@@ -226,7 +226,7 @@ func handlePostAPISend(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	err = sendMessage(&outgoing{domain: domain, from: fromAddress, recipients: recipients, raw: raw, subject: compose.Subject})
+	err = sendMessage(&outgoing{domain: domain, from: fromAddress, recipients: recipients, raw: raw, subject: compose.Subject, ip: clientIP(r)})
 
 	if err != nil {
 		writeInternalServerError(w, err)

@@ -776,6 +776,7 @@ func handlePostSend(w http.ResponseWriter, r *http.Request, session *Session) {
 		raw:        raw,
 		subject:    compose.Subject,
 		saveSent:   true,
+		ip:         clientIP(r),
 	})
 
 	if err != nil {

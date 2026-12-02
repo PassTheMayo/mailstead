@@ -202,8 +202,16 @@ func bounce(item *database.QueueDocument, reason string) {
 
 	raw, err := bounceMessage(item, mailbox.Address, reason)
 
+	// The bounce goes through the mailbox's filters like any email arriving in it. It has no envelope sender, as bounces
+	// do, and comes from this server rather than one at an address.
+	var filtered filterResult
+
 	if err == nil {
-		err = deliverLocal(mailbox, raw, false, nil)
+		filtered, err = filterEmail(mailbox, newIncomingEmail("", nil, raw))
+	}
+
+	if err == nil && !filtered.rejected {
+		err = deliverLocal(mailbox, raw, false, nil, filtered)
 	}
 
 	if err != nil {
