@@ -12,7 +12,7 @@
 2. **[2026-12-02] Inbound SMTP does real SPF/DKIM/DMARC lookups**
    Do instead: send test mail from `.test` domains (NXDOMAIN, so results are "none"); never from example.com/org/net, whose `-all` SPF and `p=reject` DMARC get test mail rejected or junked. For other source IPs use `smtplib.SMTP(..., source_address=('127.0.0.2', 0))`.
 3. **[2026-12-02] The Go binary embeds the website at build time**
-   Do instead: for UI checks, `npm run build`, serve `website/out` with a small scratch Go server that tries `name`, `name/index.html`, `name.html` and proxies `/api/` to the test instance; drive it with `playwright-core` installed in the scratchpad.
+   Do instead: for UI checks, `npm run build`, serve `website/out` with a small scratch Go server that tries `name`, `name/index.html`, `name.html` and proxies `/api/` to the test instance; drive it with `playwright-core` installed in the scratchpad. Measure boxes and computed colors (`getBoundingClientRect`, `getComputedStyle`) at 1280px and 390px widths first; take at most one screenshot.
 
 ## Shell & Command Reliability
 1. **[2026-12-02] The no-trailing-newline rule is for JS only**
@@ -25,9 +25,13 @@
    Do instead: in any new local delivery path, call `filterEmail(mailbox, email)` first, skip storing when `rejected`, and pass the result to `deliverLocal` (inbound in smtp.go, local sends in sending.go `deliverSent`, bounces in queue.go).
 2. **[2026-12-02] Filter conditions come in pairs: a list and its `Not` opposite**
    Do instead: when adding or changing a condition kind, update both lists everywhere: `FilterConditions` (defs.go), `hasConditions` and `matches`/`meets` (filters.go), the normalizing loops in `validateFilter`, `conditionFields`/schema/initialValues/body in FilterDialog.js, `describeConditions` in FiltersDialog.js, and the README table.
-3. **[2026-12-02] Errors shown on blur swallow clicks in long Formik dialogs**
+3. **[2026-12-08] Webmail's mailbox list carries unread counts but sits beside, not under, each mailbox's queries**
+   Do instead: when an action changes a mailbox's emails, invalidate both `['mail', mailboxID]` and `['mail', 'mailboxes']` (see MessageView `refresh`, ComposeDialog send); unread counts come from `mailStore.UnreadInboxes` (INBOX only), shared with the overview total.
+4. **[2026-12-02] Errors shown on blur swallow clicks in long Formik dialogs**
    Do instead: when controls sit below text fields, show field errors from the first submit (`{ ...formik, touched: formik.submitCount > 0 ? formik.touched : {} }`) and confirm first clicks work in a playwright run.
-4. **[2026-12-02] Radix `SelectItem` cannot have an empty value**
+5. **[2026-12-08] shadcn `SelectItem` puts all children in Radix `ItemText` (its last span), colors every descendant on focus, and item-aligned content has no max width**
+   Do instead: right-align extras with `className="*:[span]:last:flex-1"` plus a `flex-1` column; give colored children an important text color (`text-primary-foreground!`); never `truncate`/nowrap item text (it widens the list past a phone screen), let it wrap and check at 390px.
+6. **[2026-12-02] Radix `SelectItem` cannot have an empty value**
    Do instead: use a sentinel such as `'none'` and map it to `''` in `onValueChange` (see MailboxZoneField).
-5. **[2026-12-02] Apostrophes in JSX text fail `react/no-unescaped-entities`**
+7. **[2026-12-02] Apostrophes in JSX text fail `react/no-unescaped-entities`**
    Do instead: write UI copy without contractions ("do not", "cannot"), as the rest of the app does; keep possessives inside JS strings.

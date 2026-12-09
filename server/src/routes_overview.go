@@ -70,7 +70,11 @@ func handleGetOverview(w http.ResponseWriter, r *http.Request, user *database.Us
 		return
 	}
 
-	counts["unread"] = unread
+	counts["unread"] = 0
+
+	for _, count := range unread {
+		counts["unread"] += count
+	}
 
 	stats, err := recentStats()
 

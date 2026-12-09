@@ -27,6 +27,12 @@ type folderResponse struct {
 	Unread int64 `json:"unread"`
 }
 
+// mailMailboxResponse is a mailbox webmail can show, with how many unread emails are in its inbox
+type mailMailboxResponse struct {
+	*database.MailboxDocument
+	Unread int64 `json:"unread"`
+}
+
 // findAccessibleMailbox looks up the mailbox of a request's {mailbox}, responding with an error when there is none or
 // the session may not use it
 func findAccessibleMailbox(w http.ResponseWriter, r *http.Request, session *Session) *database.MailboxDocument {
@@ -75,13 +81,27 @@ func findMailboxFolder(w http.ResponseWriter, mailbox *database.MailboxDocument,
 }
 
 func handleGetMailMailboxes(w http.ResponseWriter, r *http.Request, session *Session) {
-	if session.Mailbox != nil {
-		writeJSON(w, http.StatusOK, []*database.MailboxDocument{session.Mailbox})
+	mailboxes := []*database.MailboxDocument{session.Mailbox}
 
-		return
+	if session.Mailbox == nil {
+		var err error
+
+		mailboxes, err = db.FindManyMailboxes(bson.M{}, options.Find().SetSort(bson.D{{Key: "address", Value: 1}}))
+
+		if err != nil {
+			writeInternalServerError(w, err)
+
+			return
+		}
 	}
 
-	mailboxes, err := db.FindManyMailboxes(bson.M{}, options.Find().SetSort(bson.D{{Key: "address", Value: 1}}))
+	ids := make([]string, len(mailboxes))
+
+	for i, mailbox := range mailboxes {
+		ids[i] = mailbox.ID
+	}
+
+	unread, err := mailStore.UnreadInboxes(ids...)
 
 	if err != nil {
 		writeInternalServerError(w, err)
@@ -89,7 +109,13 @@ func handleGetMailMailboxes(w http.ResponseWriter, r *http.Request, session *Ses
 		return
 	}
 
-	writeJSON(w, http.StatusOK, mailboxes)
+	result := make([]mailMailboxResponse, len(mailboxes))
+
+	for i, mailbox := range mailboxes {
+		result[i] = mailMailboxResponse{MailboxDocument: mailbox, Unread: unread[mailbox.ID]}
+	}
+
+	writeJSON(w, http.StatusOK, result)
 }
 
 func handleGetFolders(w http.ResponseWriter, r *http.Request, session *Session) {

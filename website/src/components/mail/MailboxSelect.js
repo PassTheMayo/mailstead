@@ -1,6 +1,7 @@
 'use client';
 
 import { Fragment } from 'react';
+import { Badge } from '@/components/shadcn/badge';
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectSeparator, SelectTrigger, SelectValue } from '@/components/shadcn/select';
 import useMailParams from '@/hooks/useMailParams';
 import displayName from '@/util/displayName';
@@ -23,7 +24,7 @@ function groupByDomain(mailboxes) {
 }
 
 // MailboxSelect switches between the mailboxes an administrator can read. The list shows each mailbox's name over its
-// address, grouped by domain; the trigger shows the chosen mailbox's address.
+// address and how many unread emails its inbox has, grouped by domain; the trigger shows the chosen mailbox's address.
 export default function MailboxSelect({ mailboxes }) {
     const { mailboxID, navigate } = useMailParams();
     const selected = mailboxes.find((mailbox) => mailbox.id === mailboxID);
@@ -42,11 +43,16 @@ export default function MailboxSelect({ mailboxes }) {
                                 <SelectLabel>{group.domain}</SelectLabel>
                                 {
                                     group.mailboxes.map((mailbox) => (
-                                        <SelectItem key={mailbox.id} value={mailbox.id}>
-                                            <div className="flex flex-col">
+                                        <SelectItem key={mailbox.id} value={mailbox.id} className="*:[span]:last:flex-1">
+                                            <div className="flex flex-1 flex-col">
                                                 <span>{displayName(mailbox)}</span>
                                                 {mailbox.name ? <span className="text-xs text-muted-foreground">{mailbox.address}</span> : null}
                                             </div>
+                                            {
+                                                mailbox.unread > 0
+                                                    ? <Badge className="min-w-5 px-1.5 text-[11px] font-semibold text-primary-foreground!">{mailbox.unread.toLocaleString()}</Badge>
+                                                    : null
+                                            }
                                         </SelectItem>
                                     ))
                                 }

@@ -710,12 +710,19 @@ func (s *Store) Stats(mailboxID string) (map[string]FolderStats, error) {
 	return result, nil
 }
 
-// UnreadInboxes returns how many unread messages are in the INBOX of every mailbox
-func (s *Store) UnreadInboxes() (int64, error) {
-	folders, err := s.db.FindManyFolders(bson.M{"name": "INBOX"})
+// UnreadInboxes returns how many unread messages are in the INBOX of each of the mailboxes, by mailbox ID, or of every
+// mailbox when none are given. Mailboxes without unread messages are left out.
+func (s *Store) UnreadInboxes(mailboxIDs ...string) (map[string]int64, error) {
+	filter := bson.M{"name": "INBOX"}
+
+	if len(mailboxIDs) > 0 {
+		filter["mailboxID"] = bson.M{"$in": mailboxIDs}
+	}
+
+	folders, err := s.db.FindManyFolders(filter)
 
 	if err != nil {
-		return 0, err
+		return nil, err
 	}
 
 	folderIDs := make([]string, len(folders))
@@ -724,7 +731,27 @@ func (s *Store) UnreadInboxes() (int64, error) {
 		folderIDs[i] = folder.ID
 	}
 
-	return s.db.Count(database.CollectionMessages, bson.M{"folderID": bson.M{"$in": folderIDs}, "flags": bson.M{"$ne": string(imap.FlagSeen)}})
+	var counts []struct {
+		MailboxID string `bson:"_id"`
+		Unread    int64  `bson:"unread"`
+	}
+
+	err = s.db.Aggregate(database.CollectionMessages, bson.A{
+		bson.M{"$match": bson.M{"folderID": bson.M{"$in": folderIDs}, "flags": bson.M{"$ne": string(imap.FlagSeen)}}},
+		bson.M{"$group": bson.M{"_id": "$mailboxID", "unread": bson.M{"$sum": 1}}},
+	}, &counts)
+
+	if err != nil {
+		return nil, err
+	}
+
+	result := make(map[string]int64, len(counts))
+
+	for _, count := range counts {
+		result[count.MailboxID] = count.Unread
+	}
+
+	return result, nil
 }
 
 // releaseData deletes message data that no message or queued email uses anymore

@@ -24,7 +24,8 @@ export default function Webmail() {
     const [draft, setDraft] = useState(null);
     const [foldersOpen, setFoldersOpen] = useState(false);
 
-    const mailboxes = useQuery({ queryKey: ['mail', 'mailboxes'], throwOnError: true });
+    // With more than one mailbox to switch between, the mailbox switcher shows each one's unread count, kept current
+    const mailboxes = useQuery({ queryKey: ['mail', 'mailboxes'], refetchInterval: (query) => query.state.data?.length > 1 ? 20000 : false, throwOnError: true });
     const folders = useQuery({ queryKey: ['mail', mailboxID, 'folders'], enabled: Boolean(mailboxID), refetchInterval: 20000, throwOnError: true });
 
     // Without a mailbox or folder in the URL, open the first mailbox's inbox

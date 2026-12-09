@@ -46,7 +46,10 @@ export default function MessageView({ folders, onCompose }) {
 
     const message = query.data?.message;
 
-    const refresh = () => queryClient.invalidateQueries({ queryKey: ['mail', mailboxID] });
+    const refresh = () => Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['mail', mailboxID] }),
+        queryClient.invalidateQueries({ queryKey: ['mail', 'mailboxes'] })
+    ]);
 
     const update = useMutation({
         mutationFn: (changes) => requestAPI(`/api/mail/${mailboxID}/messages/update`, { method: 'POST', body: { ids: [messageID], ...changes } }),

@@ -70,7 +70,10 @@ export default function ComposeDialog({ mailbox, draft, onClose }) {
 
             try {
                 await requestAPI(`/api/mail/${mailbox.id}/send`, { method: 'POST', body: form });
-                await queryClient.invalidateQueries({ queryKey: ['mail', mailbox.id] });
+                await Promise.all([
+                    queryClient.invalidateQueries({ queryKey: ['mail', mailbox.id] }),
+                    queryClient.invalidateQueries({ queryKey: ['mail', 'mailboxes'] })
+                ]);
 
                 toast.success('Your email was sent');
                 onClose();
