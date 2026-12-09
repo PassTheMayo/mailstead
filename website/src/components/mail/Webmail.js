@@ -10,6 +10,7 @@ import LoadingScreen from '@/components/layout/LoadingScreen';
 import ComposeDialog from '@/components/mail/ComposeDialog';
 import MailSidebar from '@/components/mail/MailSidebar';
 import MessageList from '@/components/mail/MessageList';
+import MessageSelection from '@/components/mail/MessageSelection';
 import MessageView from '@/components/mail/MessageView';
 import { Button } from '@/components/shadcn/button';
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/shadcn/empty';
@@ -23,6 +24,7 @@ export default function Webmail() {
     const { mailboxID, folderID, messageID, navigate } = useMailParams();
     const [draft, setDraft] = useState(null);
     const [foldersOpen, setFoldersOpen] = useState(false);
+    const [selection, setSelection] = useState({ folderID: null, ids: [] });
 
     // With more than one mailbox to switch between, the mailbox switcher shows each one's unread count, kept current
     const mailboxes = useQuery({ queryKey: ['mail', 'mailboxes'], refetchInterval: (query) => query.state.data?.length > 1 ? 20000 : false, throwOnError: true });
@@ -71,6 +73,10 @@ export default function Webmail() {
     const mailbox = mailboxes.data.find((item) => item.id === mailboxID);
     const folder = folders.data?.find((item) => item.id === folderID);
 
+    // The emails checked in the list belong to the folder they were checked in, so every other folder starts with none
+    const selected = selection.folderID === folderID ? selection.ids : [];
+    const setSelected = (ids) => setSelection({ folderID, ids });
+
     const sidebar = (onNavigate) => (
         <MailSidebar mailboxes={mailboxes.data} folders={folders.data} onCompose={() => setDraft({ mode: 'new' })} onNavigate={onNavigate} />
     );
@@ -88,12 +94,23 @@ export default function Webmail() {
             </Sheet>
             <section className={cn('w-full shrink-0 border-r lg:w-96', messageID ? 'hidden lg:block' : 'block')}>
                 <ErrorBoundary FallbackComponent={ErrorCard}>
-                    <MessageList key={folderID} folder={folder} onOpenFolders={() => setFoldersOpen(true)} />
+                    <MessageList
+                        key={folderID}
+                        folder={folder}
+                        folders={folders.data}
+                        selected={selected}
+                        onSelectedChange={setSelected}
+                        onOpenFolders={() => setFoldersOpen(true)}
+                    />
                 </ErrorBoundary>
             </section>
             <main className={cn('min-w-0 flex-1', messageID ? 'block' : 'hidden lg:block')}>
                 <ErrorBoundary FallbackComponent={ErrorCard}>
-                    <MessageView folders={folders.data} onCompose={setDraft} />
+                    {
+                        selected.length > 0
+                            ? <MessageSelection folders={folders.data} selected={selected} onClear={() => setSelected([])} />
+                            : <MessageView folders={folders.data} onCompose={setDraft} />
+                    }
                 </ErrorBoundary>
             </main>
             <ComposeDialog mailbox={mailbox} draft={draft} onClose={() => setDraft(null)} />

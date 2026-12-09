@@ -8,7 +8,7 @@ Mailstead is a complete mail server in a single program. You install one file, o
 - **Send email** signed with DKIM, through a queue that retries for three days and tells the sender when something cannot be delivered.
 - **Mailboxes** such as `you@example.com` or `support@example.com`, each with its own password, and an optional catch-all mailbox per domain for addresses that don't exist.
 - **Aliases and forwarding**: extra addresses such as `sales@example.com` whose email goes to one or more mailboxes, and email forwarded on to addresses on other servers, from an alias or from a mailbox.
-- **Webmail** in the dashboard: read, search, file, reply to and forward email, with attachments. Mailbox owners can sign in to webmail with their email address.
+- **Webmail** in the dashboard: read, search, file, reply to and forward email, with attachments, and move or delete many emails at once. Mailbox owners can sign in to webmail with their email address.
 - **Filters** for each mailbox that move new email to a folder, mark it read or reject it, by the domain it comes from, the server that sends it, its subject or its text.
 - **Any email app** over IMAP or POP3 for reading and SMTP for sending, on the standard ports with TLS. Thunderbird, Outlook and many other apps fill in the settings by themselves from just the email address.
 - **A REST API and SMTP for apps**: API keys let your own apps send from any address of a domain, such as `alerts@` or `billing@`, without a mailbox for each.
