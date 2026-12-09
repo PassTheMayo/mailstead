@@ -12,20 +12,20 @@
     "license": "UNLICENSED",
     "dependencies": {
         "@tailwindcss/postcss": "^4.3.5",
-        "@tanstack/react-query": "^5.108.4",
+        "@tanstack/react-query": "^5.108.7",
         "class-variance-authority": "^0.7.1",
         "cn": "^0.5.2",
         "date-fns": "^4.4.0",
         "formik": "^2.4.9",
-        "lucide-react": "^1.79.0",
-        "next": "^16.4.6",
+        "lucide-react": "^1.89.0",
+        "next": "^16.5.1",
         "next-themes": "^0.4.6",
-        "postcss": "^8.5.33",
-        "radix-ui": "^1.8.1",
+        "postcss": "^8.5.34",
+        "radix-ui": "^1.8.4",
         "react": "^19.3.1",
         "react-dom": "^19.3.1",
-        "react-error-boundary": "^6.1.6",
-        "shadcn": "^4.23.0",
+        "react-error-boundary": "^6.1.7",
+        "shadcn": "^4.24.1",
         "sonner": "^2.0.8",
         "tailwindcss": "^4.3.5",
         "tw-animate-css": "^1.4.0",
@@ -33,10 +33,10 @@
     },
     "devDependencies": {
         "@eslint/js": "^9.39.5",
-        "@next/eslint-plugin-next": "^16.1.6",
-        "eslint": "^9.39.2",
+        "@next/eslint-plugin-next": "^16.5.1",
+        "eslint": "^9.39.5",
         "eslint-plugin-react": "^7.37.5",
-        "globals": "^17.14.0",
-        "knip": "^6.48.0"
+        "globals": "^17.15.0",
+        "knip": "^6.54.0"
     }
 }

@@ -14,10 +14,18 @@
 3. **[2026-12-02] The Go binary embeds the website at build time**
    Do instead: for UI checks, `npm run build`, serve `website/out` with a small scratch Go server that tries `name`, `name/index.html`, `name.html` and proxies `/api/` to the test instance; drive it with `playwright-core` installed in the scratchpad. Measure boxes and computed colors (`getBoundingClientRect`, `getComputedStyle`) at 1280px and 390px widths first; take at most one screenshot.
 
+## Dependency Updates
+1. **[2026-12-09] ESLint 10 is blocked: no `eslint-plugin-react` release peers it (7.37.5 allows `^9.7`; its `next` tag is an old 7.8 RC)**
+   Do instead: run `npx npm-check-updates -u --reject eslint,@eslint/js`, keep both on the latest `^9.x`, and recheck `npm view eslint-plugin-react@latest peerDependencies` before moving them. Keep `@next/eslint-plugin-next` on the same version as `next`.
+2. **[2026-12-09] Update everything in one pass: npm, Go (with test deps) and both workflow files**
+   Do instead: `npm update && npm audit fix`, `go get -u -t ./... && go mod tidy` (modules shown by `go list -u -m all` that are not in go.mod are graph-only; leave them), bump Actions in `default.yml` and `release.yml`, then run lint, knip, build, vet, test. Never `make website` just to verify (it replaces `server/src/web/out`).
+
 ## Shell & Command Reliability
-1. **[2026-12-02] The no-trailing-newline rule is for JS only**
+1. **[2026-12-09] `gh` is not installed**
+   Do instead: query public GitHub data with `curl -s https://api.github.com/repos/<owner>/<repo>/releases/latest` (or `/releases/tags/<tag>` for a major's breaking-change notes).
+2. **[2026-12-02] The no-trailing-newline rule is for JS only**
    Do instead: run `gofmt -w` on new Go files and check `gofmt -l ./src` is empty; write JS/JSX without a final newline (`tail -c1 f | xxd -p` must not print `0a`).
-2. **[2026-12-02] Foreground `sleep` is blocked**
+3. **[2026-12-02] Foreground `sleep` is blocked**
    Do instead: wait for a server with `curl -s --retry 20 --retry-connrefused --retry-delay 1 <url>`.
 
 ## Domain Behavior Guardrails
